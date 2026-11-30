@@ -10,6 +10,9 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+    <script src="https://unpkg.com/leaflet-image@0.4.0/leaflet-image.js" crossorigin="" defer></script>
     <link rel="stylesheet" href="css/styles.css">
     <script src="js/pwa-manifest.js?v=7.39.3"></script>
 </head>
@@ -95,7 +98,7 @@
                 </button>
                 <button onclick="openSubMenu('editions')" class="bg-slate-700 text-white p-4 rounded-xl shadow hover:bg-slate-600 transition text-left flex flex-col justify-between">
                     <span class="font-bold text-lg">Éditions &amp; États Économiques</span>
-                    <span class="text-xs text-slate-300 mt-2">Annuaires et Synthèse Économique Triennale (T_ECO + T_EFFECTIF)</span>
+                    <span class="text-xs text-slate-300 mt-2">Annuaires, Carte et Synthèse Économique Triennale (T_ECO + T_EFFECTIF)</span>
                 </button>
                 <button onclick="openSubMenu('courriels-enquetes')" id="btn-menu-enquetes" class="hidden bg-slate-700 text-white p-4 rounded-xl shadow hover:bg-slate-600 transition text-left flex flex-col justify-between">
                     <span class="font-bold text-lg">Campagnes d'Enquêtes</span>
@@ -395,6 +398,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button onclick="showView('view-annuaire-personnes-filter')" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Personnes</h3><p class="text-xs text-slate-500 mt-1">Édition par type (tri alphabétique)</p></button>
                 <button onclick="generateAnnuaireEtablissements()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Établissements</h3><p class="text-xs text-slate-500 mt-1">Classement par ville, UP et chefs d'établissement</p></button>
+                <button onclick="openCarteEtablissements()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-sky-50/40 border-sky-200"><h3 class="font-bold text-red-900">🗺️ Carte des Établissements</h3><p class="text-xs text-slate-500 mt-1">Carte interactive avec fiches établissements/UP au clic et export PDF</p></button>
                 <button onclick="generateAnnuaireOGEC()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - OGEC</h3><p class="text-xs text-slate-500 mt-1">Classement par ville, SIRET, adresses et bureaux</p></button>
                 <button onclick="generateAnnuaireAPEL()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - APEL</h3><p class="text-xs text-slate-500 mt-1">Classement par ville et membres du bureau</p></button>
                 <button onclick="generateAnnuaireDioceses()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Diocèses</h3><p class="text-xs text-slate-500 mt-1">Évêques et directeurs diocésains</p></button>
@@ -405,6 +409,25 @@
                 <button onclick="openEmprunteurForm()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-slate-50 border-slate-200"><h3 class="font-bold text-red-900">État Emprunteur (Établissement)</h3><p class="text-xs text-slate-500 mt-1">Suivi des emprunts en cours, annuités et capital restant dû</p></button>
             </div>
             <div class="mt-6"><button onclick="showView('view-main-menu')" class="bg-slate-300 text-slate-700 px-6 py-2 rounded-lg">Retour au Menu Principal</button></div>
+        </div>
+
+        <!-- VUE CARTE INTERACTIVE DES ÉTABLISSEMENTS -->
+        <div id="view-carte-etablissements" class="app-view hidden bg-white p-6 sm:p-8 rounded-xl shadow-lg mt-6">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-4 border-b pb-4 gap-4">
+                <div>
+                    <span class="text-xs font-semibold bg-red-900 text-white px-2.5 py-1 rounded uppercase">Cartographie du Réseau</span>
+                    <h2 class="text-2xl font-bold text-slate-900 mt-1">Carte des Établissements &amp; Unités Pédagogiques</h2>
+                    <p id="lbl-carte-statut" class="text-xs text-slate-500 mt-1">Cliquez sur l'icône d'un établissement pour afficher sa fiche détaillée et ses unités pédagogiques.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="lbl-carte-compteur" class="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg border"></span>
+                    <button type="button" onclick="recentrerCarteEtablissements()" class="bg-slate-600 text-white px-3.5 py-2 rounded-lg text-sm hover:bg-slate-500 transition">🎯 Recentrer</button>
+                    <button type="button" onclick="openCarteEtablissements(true)" class="bg-amber-700 text-white px-3.5 py-2 rounded-lg text-sm hover:bg-amber-600 transition" title="Recalculer les coordonnées GPS">🔄 Actualiser GPS</button>
+                    <button type="button" id="btn-export-carte-pdf" onclick="exportCarteEtablissementsPDF()" class="bg-red-900 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-800 transition font-medium">📄 Extraire en PDF</button>
+                    <button type="button" onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">Retour</button>
+                </div>
+            </div>
+            <div id="map-etablissements" class="w-full h-[640px] rounded-xl border border-slate-300 shadow-inner z-10"></div>
         </div>
 
         <!-- FILTRE & RÉSULTATS ANNUAIRES -->
@@ -1601,7 +1624,7 @@
     <script src="js/config.js?v=7.39.3"></script>
     <script src="js/auth.js?v=7.39.4"></script>
     <script src="js/referentiels.js?v=7.39.3"></script>
-    <script src="js/editions.js?v=7.39.3"></script>
+    <script src="js/editions.js?v=7.39.4"></script>
     <script src="js/com-enquetes.js?v=7.39.3"></script>
     <script src="js/facturation.js?v=7.39.3"></script>
     <script src="js/parametres.js?v=7.39.3"></script>
