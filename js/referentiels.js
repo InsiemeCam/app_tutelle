@@ -43,6 +43,34 @@ async function loadSelectedRecord() {
     openForm(data);
 }
 
+async function populateEtabCoordoSelect(etabId, selectedCoordoId = '') {
+    const selectEl = $('ETAB_COORDO');
+    if (!selectEl) return;
+
+    if (!etabId) {
+        selectEl.innerHTML = '<option value="">-- Enregistrez d\'abord l\'établissement pour associer ses UP --</option>';
+        return;
+    }
+
+    const [{ data: ups }, { data: persons }] = await Promise.all([
+        supabaseClient.from('T_UNITE_PEDAGOGIQUE').select('UP_chefetablissement').eq('UP_etablissement', etabId),
+        supabaseClient.from('T_PERSONNES').select('PERS_id, PERS_NOM, PERS_Prenom, PERS_Type').order('PERS_NOM')
+    ]);
+
+    const chefIds = new Set(
+        (ups || [])
+            .map(u => String(u.UP_chefetablissement || '').trim())
+            .filter(Boolean)
+    );
+
+    const coordos = (persons || []).filter(p => chefIds.has(String(p.PERS_id).trim()));
+
+    selectEl.innerHTML = '<option value="">-- Choisir un coordonnateur --</option>' +
+        coordos.map(p => `<option value="${escapeHTML(p.PERS_id)}">${escapeHTML(p.PERS_NOM || '')} ${escapeHTML(p.PERS_Prenom || '')}</option>`).join('');
+
+    selectEl.value = selectedCoordoId ? String(selectedCoordoId) : '';
+}
+
 async function openForm(record) {
     const ent = appState.entity;
     showView(`view-form-${ent}`);
@@ -60,10 +88,12 @@ async function openForm(record) {
         Object.entries(record).forEach(([k, v]) => { const f = $(k); if (f) f.value = v || ''; });
         appState.selectedId = record[ENTITY_CONFIG[ent].pk];
         if (ent === 'personnes') await loadPersonPhoto(record);
+        if (ent === 'etablissements') await populateEtabCoordoSelect(record.ETAB_id, record.ETAB_COORDO);
     } else {
         $(`form-${ent}-data`).reset();
         appState.selectedId = null;
         if (pkField) pkField.value = 'Génération automatique...';
+        if (ent === 'etablissements') await populateEtabCoordoSelect(null, '');
     }
 }
 
@@ -179,7 +209,15 @@ async function loadAllDropdownReferences() {
 
 async function refreshAllPersonDropdowns() {
     const { data: persons } = await supabaseClient.from('T_PERSONNES').select('PERS_id, PERS_NOM, PERS_Prenom, PERS_Type').order('PERS_NOM');
-    Object.entries(PERSON_SELECT_MAP).forEach(([pType, selectIds]) => {
+
+    // Fusion avec la liste globale PERSON_SELECT_MAP pour inclure ETAB_GESTION (GESTIONNAIRE)
+    const effectiveSelectMap = { ...PERSON_SELECT_MAP };
+    const existingGest = effectiveSelectMap.GESTIONNAIRE || [];
+    if (!existingGest.includes('ETAB_GESTION')) {
+        effectiveSelectMap.GESTIONNAIRE = [...existingGest, 'ETAB_GESTION'];
+    }
+
+    Object.entries(effectiveSelectMap).forEach(([pType, selectIds]) => {
         const filtered = (persons || []).filter(p => (p.PERS_Type || '').toUpperCase().includes(pType));
         selectIds.forEach(id => {
             const sel = $(id);
@@ -203,7 +241,15 @@ function openQuickPersonModal(targetSelectId) {
     $('quick-pers-target-select').value = targetSelectId;
     ['quick-pers-nom', 'quick-pers-prenom', 'quick-pers-tel', 'quick-pers-mail'].forEach(id => $(id).value = '');
     const typeSelect = $('quick-pers-type');
-    const prefixMap = { OGEC_: 'OGEC', APEL_: 'APEL', UP_chefetablissement: "CHEF D'ETABLISSEMENT", UP_adjoint: 'ADJOINT', UP_APS: 'APS', UP_secretaire: 'SECRETAIRE' };
+    const prefixMap = {
+        ETAB_GESTION: 'GESTIONNAIRE',
+        OGEC_: 'OGEC',
+        APEL_: 'APEL',
+        UP_chefetablissement: "CHEF D'ETABLISSEMENT",
+        UP_adjoint: 'ADJOINT',
+        UP_APS: 'APS',
+        UP_secretaire: 'SECRETAIRE'
+    };
     const matched = Object.entries(prefixMap).find(([k]) => targetSelectId.startsWith(k));
     typeSelect.value = matched ? matched[1] : 'AUTRE';
     toggleModal('modal-quick-person', true);
