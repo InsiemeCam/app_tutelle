@@ -77,6 +77,35 @@ async function loadPersonPhoto(person) {
     } catch { placeholder.innerText = "Aucune photo"; }
 }
 
+async function geocoderEtablissement(adresse, codePostal, ville, pays) {
+    // L'API Adresse couvre uniquement la France
+    if (pays && !['FRANCE', 'FR'].includes(String(pays).trim().toUpperCase())) {
+        return { latitude: null, longitude: null };
+    }
+
+    const adressePropre = (adresse || '').replace(/\b(BP|CS|CEDEX)\s*\d*\b/gi, '').trim();
+    const query = [adressePropre, ville].filter(Boolean).join(' ').trim();
+    if (!query) return { latitude: null, longitude: null };
+
+    let url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=1`;
+    if (codePostal) {
+        url += `&postcode=${encodeURIComponent(String(codePostal).trim())}`;
+    }
+
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.features?.length > 0 && data.features[0].properties.score >= 0.4) {
+            const [longitude, latitude] = data.features[0].geometry.coordinates;
+            return { latitude, longitude };
+        }
+    } catch (e) {
+        console.warn("Géocodage établissement impossible :", e);
+    }
+    return { latitude: null, longitude: null };
+}
+
 async function saveRecord(event, entity) {
     event.preventDefault();
     if (appState.mode === 'consult' || appState.role === 'CONSULTATION') return;
@@ -87,6 +116,18 @@ async function saveRecord(event, entity) {
             formData[el.id] = el.type === 'number' ? (el.value ? parseFloat(el.value) : null) : (el.value !== "" ? el.value : null);
         }
     });
+
+    // Calcul automatique des coordonnées GPS pour les établissements
+    if (entity === 'etablissements') {
+        const gps = await geocoderEtablissement(
+            formData.ETAB_adresse,
+            formData.ETAB_codepostal,
+            formData.ETAB_ville,
+            formData.ETAB_pays
+        );
+        formData.ETAB_latitude = gps.latitude;
+        formData.ETAB_longitude = gps.longitude;
+    }
 
     let recordId = appState.selectedId;
     if (appState.mode === 'create') {
