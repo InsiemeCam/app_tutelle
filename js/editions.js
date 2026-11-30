@@ -572,16 +572,41 @@ async function exportCarteEtablissementsPDF() {
 // =========================================================================
 // 6. SYNTHÈSE ÉCONOMIQUE, EFFECTIFS & EMPRUNTS
 // =========================================================================
+function getExerciceScolaireEnCours() {
+    const now = new Date();
+    const anneeDebut = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${anneeDebut}-${anneeDebut + 1}`;
+}
+
 async function loadAnneesScolairesSelect() {
     const { data } = await supabaseClient.from('T_ANNEESCOLAIRE').select('*');
     let annees = (data || []).map(a => a.ANNEESCOLAIRE || a.annee).filter(Boolean);
-    if (!annees.length) annees = ['2025-2026', '2024-2025', '2023-2024', '2022-2023', '2021-2022'];
+    const exerciceEnCours = getExerciceScolaireEnCours();
+
+    if (!annees.length) {
+        const y = parseInt(exerciceEnCours.split('-')[0], 10);
+        annees = Array.from({ length: 6 }, (_, i) => `${y - i}-${y - i + 1}`);
+    } else if (!annees.includes(exerciceEnCours)) {
+        annees.push(exerciceEnCours);
+    }
+
     annees.sort((a, b) => b.localeCompare(a));
     appState.cacheAnnees = annees;
-    const target = `${new Date().getFullYear() - 2}-${new Date().getFullYear() - 1}`;
-    const html = annees.map(a => `<option value="${a}" ${a === target ? 'selected' : ''}>${a}</option>`).join('');
-    ['select-eco-annee', 'select-effpers-annee-ref', 'select-effectifs-annee-ref', 'TARIF_anneescolaire', 'select-facture-annee'].forEach(id => {
-        const el = $(id); if (el) el.innerHTML = html;
+
+    const html = annees.map(a => `<option value="${a}" ${a === exerciceEnCours ? 'selected' : ''}>${a}</option>`).join('');
+    [
+        'select-eco-annee',
+        'select-effpers-annee-ref',
+        'select-effectifs-annee-ref',
+        'TARIF_anneescolaire',
+        'select-facture-annee',
+        'edit-enq-annee',
+        'select-campagne-annee',
+        'ET_ANNEE',
+        'select-triennal-org-annee'
+    ].forEach(id => {
+        const el = $(id);
+        if (el) el.innerHTML = html;
     });
 }
 

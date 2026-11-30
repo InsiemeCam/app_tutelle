@@ -7,8 +7,11 @@ async function openCampagneForm(type) {
     $('lbl-campagne-type').innerText = `Enquête ${type.toUpperCase()}`;
     $('lbl-campagne-titre').innerText = cfg.titre;
 
-    const anneeSel = $('select-campagne-annee');
-    anneeSel.innerHTML = (appState.cacheAnnees || ['2025-2026', '2024-2025']).map(a => `<option value="${a}">${a}</option>`).join('');
+    const exerciceEnCours = getExerciceScolaireEnCours();
+    const annees = appState.cacheAnnees?.length ? appState.cacheAnnees : [exerciceEnCours];
+    $('select-campagne-annee').innerHTML = annees
+        .map(a => `<option value="${a}" ${a === exerciceEnCours ? 'selected' : ''}>${a}</option>`)
+        .join('');
 
     const [{ data: chefs }, { data: etabs }] = await Promise.all([
         supabaseClient.from('T_PERSONNES').select('PERS_id, PERS_Civilite, PERS_NOM, PERS_Prenom, PERS_courriel1, PERS_etab').eq('PERS_Type', "CHEF D'ETABLISSEMENT").order('PERS_NOM'),
@@ -91,7 +94,7 @@ const ENQUETE_EDIT_SCHEMAS = {
         table: 'T_ECO', idCol: 'ECO_id', anneeCol: 'ECO_EXERCICE', badge: 'DONNÉES ÉCONOMIQUES',
         fields: [
             ['ECO_CC', 'Charges de fonctionnement courant (€)'], ['ECO_PROFONC', 'Produits de fonctionnement courant (€)'],
-            ['ECO_INVIMM', 'Investissements immobiliers (€)'], ['ECO_CAF', 'Capacité d\'Autofinancement (CAF) (€)'],
+            ['ECO_INVIMM', 'Investissements immobiliers (€)'], ['ECO_CAF', "Capacité d'Autofinancement (CAF) (€)"],
             ['ECO_ANNEMP', 'Annuité des emprunts (€)'], ['ECO_MSAL', 'Masse salariale (€)'],
             ['ECO_FDR', 'Fonds de roulement (FDR) (€)'], ['ECO_DETTE', 'Capital restant dû emprunts (€)'],
             ['ECO_FACTFAM', 'Facturation familles (€)'], ['ECO_IMPFAM', 'Impayés familles (€)'],
@@ -127,7 +130,13 @@ let currentEditEnqueteCtx = null;
 async function openEnqueteEditSelector() {
     const { data: etabs } = await supabaseClient.from('T_ETABLISSEMENT').select('ETAB_id, ETAB_nom, ETAB_ville').order('ETAB_ville');
     $('edit-enq-etab').innerHTML = (etabs || []).map(e => `<option value="${e.ETAB_id}">${escapeHTML(e.ETAB_ville)} — ${escapeHTML(e.ETAB_nom)}</option>`).join('');
-    $('edit-enq-annee').innerHTML = (appState.cacheAnnees || ['2025-2026', '2024-2025']).map(a => `<option value="${a}">${a}</option>`).join('');
+
+    const exerciceEnCours = getExerciceScolaireEnCours();
+    const annees = appState.cacheAnnees?.length ? appState.cacheAnnees : [exerciceEnCours];
+    $('edit-enq-annee').innerHTML = annees
+        .map(a => `<option value="${a}" ${a === exerciceEnCours ? 'selected' : ''}>${a}</option>`)
+        .join('');
+
     showView('view-enquete-edit-selector');
 }
 
@@ -146,7 +155,7 @@ async function chargerFormulaireEditionEnquete() {
     $('lbl-edit-enq-badge').innerText = schema.badge;
     $('lbl-edit-enq-titre').innerText = `${etab?.ETAB_ville || ''} — ${etab?.ETAB_nom || ''}`;
     $('lbl-edit-enq-sous-titre').innerText = `Exercice : ${annee}`;
-    $('lbl-edit-enq-mode').innerText = existing ? 'Modification d\'une fiche existante' : 'Création d\'une nouvelle fiche';
+    $('lbl-edit-enq-mode').innerText = existing ? "Modification d'une fiche existante" : "Création d'une nouvelle fiche";
 
     $('container-edit-enq-fields').innerHTML = schema.fields.map(([col, label]) => `
         <div>
@@ -178,7 +187,7 @@ async function sauvegarderEditionEnquete(event) {
 // --- Courriels Collectifs ---
 function openCourrielsCollectifs() {
     $('select-collectif-type').value = '';
-    $('container-collectif-list').innerHTML = '<p class="text-center text-slate-400 text-sm py-4">Veuillez d\'abord sélectionner un type de personne.</p>';
+    $('container-collectif-list').innerHTML = `<p class="text-center text-slate-400 text-sm py-4">Veuillez d'abord sélectionner un type de personne.</p>`;
     $('lbl-collectif-selectionnes').innerText = '0';
     $('lbl-collectif-total').innerText = '0';
     $('input-collectif-objet').value = '';
