@@ -93,21 +93,54 @@ const ENQUETE_EDIT_SCHEMAS = {
     economique: {
         table: 'T_ECO', idCol: 'ECO_id', anneeCol: 'ECO_EXERCICE', badge: 'DONNÉES ÉCONOMIQUES',
         fields: [
-            ['ECO_CC', 'Charges de fonctionnement courant (€)'], ['ECO_PROFONC', 'Produits de fonctionnement courant (€)'],
-            ['ECO_INVIMM', 'Investissements immobiliers (€)'], ['ECO_CAF', "Capacité d'Autofinancement (CAF) (€)"],
-            ['ECO_ANNEMP', 'Annuité des emprunts (€)'], ['ECO_MSAL', 'Masse salariale (€)'],
-            ['ECO_FDR', 'Fonds de roulement (FDR) (€)'], ['ECO_DETTE', 'Capital restant dû emprunts (€)'],
-            ['ECO_FACTFAM', 'Facturation familles (€)'], ['ECO_IMPFAM', 'Impayés familles (€)'],
-            ['ECO_NBREPAS', 'Nombre de repas servis']
+            ['ECO_CC', 'Charges courantes de l’exercice (€)'],
+            ['ECO_PROFONC', 'Produits courants de l’exercice (€)'],
+            ['ECO_CAF', 'Capacité d’autofinancement (CAF) (€)'],
+            ['ECO_PROVI', 'Total des provisions (€)'],
+            ['ECO_REPPRO', 'Total des reprises de provisions (€)'],
+            ['ECO_REX', 'Résultat exceptionnel (€)'],
+            ['ECO_MSAL', 'Total de la masse salariale (€)'],
+            ['ECO_ANNEMP', 'Capital d’emprunt remboursé (€)'],
+            ['ECO_DETTEMCT', 'Dette à court terme (€)'],
+            ['ECO_DETTE', 'Dette moyen / long terme (€)'],
+            ['ECO_CAPEMPDU', 'Capital d’emprunt restant dû en fin d’exercice (€)'],
+            ['ECO_FDR', 'Fonds de roulement (FDR) (€)'],
+            ['ECO_TRESO', 'Trésorerie en fin d’exercice (€)'],
+            ['ECO_FACTFAM', 'Montant total facturé aux familles (€)'],
+            ['ECO-PARTFAM', 'Participation des familles hors annexes (€)'],
+            ['ECO_IMPFAM', 'Total des impayés familles (€)'],
+            ['ECO_NBREPAS', 'Nombre de repas servis aux élèves', 'T_ECO', 'int'],
+            ['ECO_NBNUITE', 'Nombre de nuitées à l’internat', 'T_ECO', 'int'],
+            ['ECO_FACTDP', 'Facturation repas demi-pension (€)'],
+            ['ECO_FACTINT', 'Facturation internes hors DP (€)'],
+            ['ECO_TXLIBAPP', 'Part libératoire taxe d’apprentissage (€)'],
+            ['ECO_INVIMM', 'Investissements immobiliers (€)'],
+            ['ECO_INVMOB', 'Investissements mobiliers (€)'],
+            ['ECO_DONURS', 'Montant dons œuvres ursulines (€)'],
+            ['ECO_DONURSDEST', 'Destinataires dons ursulines', 'T_ECO', 'text'],
+            ['ECO_NBRAPPR', 'Nombre d’apprentis', 'T_ECO', 'int'],
+            ['ECO_HEUREBPF', 'Heures déclarées au BPF', 'T_ECO', 'int'],
+            ['ECO_PRODUITSFC', 'Produits formation continue (€)'],
+            ['ECO_CHARGFC', 'Charges formation continue (€)']
         ]
     },
     effectif_eleves: {
-        table: 'T_EFFECTIF', idCol: 'EFFECTIF_etab', anneeCol: 'EFFECTIF_anneescolaire', badge: 'EFFECTIFS ÉLÈVES',
+        table: 'T_EFFECTIF', idCol: 'EFFECTIF_etab', anneeCol: 'EFFECTIF_anneescolaire', badge: 'EFFECTIFS ÉLÈVES & DIVISIONS',
+        divTable: 'T_DIVISION', divIdCol: 'DIV_etab', divAnneeCol: 'DIV_anneescolaire',
         fields: [
-            ['EFFECTIF_ecole', 'Effectif École (Mat. & Élém.)'], ['EFFECTIF_college', 'Effectif Collège'],
+            ['EFFECTIF_maternelle', 'Effectif Maternelle'],
+            ['DIV_maternelle', 'Divisions Maternelle', 'T_DIVISION'],
+            ['EFFECTIF_elementaire', 'Effectif Élémentaire'],
+            ['DIV_elementaire', 'Divisions Élémentaire', 'T_DIVISION'],
+            ['EFFECTIF_college', 'Effectif Collège'],
+            ['DIV_college', 'Divisions Collège', 'T_DIVISION'],
             ['EFFECTIF_lyceegeneral et technologique', 'Effectif Lycée Général & Techno'],
+            ['DIV_lgt', 'Divisions Lycée Général & Techno', 'T_DIVISION'],
             ['EFFECTIF_lyceeprofessionnel', 'Effectif Lycée Professionnel'],
-            ['EFFECTIF_btsprepa', 'Effectif BTS & Prépa'], ['EFFECTIF_fcfa', 'Effectif FC / FA']
+            ['DIV_lp', 'Divisions Lycée Professionnel', 'T_DIVISION'],
+            ['EFFECTIF_btsprepa', 'Effectif BTS & Prépa'],
+            ['DIV_btsprepa', 'Divisions BTS & Prépa', 'T_DIVISION'],
+            ['EFFECTIF_fcfa', 'Effectif FC / FA']
         ]
     },
     effectif_personnel: {
@@ -126,6 +159,8 @@ const ENQUETE_EDIT_SCHEMAS = {
 };
 
 let currentEditEnqueteCtx = null;
+let editEmpruntsList = [];
+let deletedEmpruntIds = [];
 
 async function openEnqueteEditSelector() {
     const { data: etabs } = await supabaseClient.from('T_ETABLISSEMENT').select('ETAB_id, ETAB_nom, ETAB_ville').order('ETAB_ville');
@@ -146,40 +181,221 @@ async function chargerFormulaireEditionEnquete() {
     const annee = $('edit-enq-annee').value;
     const schema = ENQUETE_EDIT_SCHEMAS[type];
 
-    const [{ data: etab }, { data: existing }] = await Promise.all([
+    const queries = [
         supabaseClient.from('T_ETABLISSEMENT').select('ETAB_nom, ETAB_ville').eq('ETAB_id', etabId).maybeSingle(),
         supabaseClient.from(schema.table).select('*').eq(schema.idCol, etabId).eq(schema.anneeCol, annee).maybeSingle()
-    ]);
+    ];
+    if (schema.divTable) {
+        queries.push(supabaseClient.from(schema.divTable).select('*').eq(schema.divIdCol, etabId).eq(schema.divAnneeCol, annee).maybeSingle());
+    }
+    if (type === 'economique') {
+        queries.push(supabaseClient.from('T_EMPRUNT').select('*').eq('T_EMPRUNT_ETAB', etabId).order('T_EMPRUNT_DATE', { ascending: false }));
+    }
 
-    currentEditEnqueteCtx = { type, etabId, annee, schema, isNew: !existing };
+    const results = await Promise.all(queries);
+    const etab = results[0]?.data;
+    const existing = results[1]?.data;
+    const existingDiv = schema.divTable ? results[2]?.data : null;
+    const existingEmprunts = type === 'economique' ? (results[schema.divTable ? 3 : 2]?.data || []) : [];
+
+    currentEditEnqueteCtx = { type, etabId, annee, schema, isNew: !existing, isNewDiv: !existingDiv };
+    editEmpruntsList = existingEmprunts.map(e => ({ ...e }));
+    deletedEmpruntIds = [];
+
     $('lbl-edit-enq-badge').innerText = schema.badge;
     $('lbl-edit-enq-titre').innerText = `${etab?.ETAB_ville || ''} — ${etab?.ETAB_nom || ''}`;
     $('lbl-edit-enq-sous-titre').innerText = `Exercice : ${annee}`;
-    $('lbl-edit-enq-mode').innerText = existing ? "Modification d'une fiche existante" : "Création d'une nouvelle fiche";
+    $('lbl-edit-enq-mode').innerText = (existing || existingDiv) ? "Modification d'une fiche existante" : "Création d'une nouvelle fiche";
 
-    $('container-edit-enq-fields').innerHTML = schema.fields.map(([col, label]) => `
+    let fieldsHtml = schema.fields.map(([col, label, targetTable, fieldType]) => {
+        const isDiv = targetTable === 'T_DIVISION';
+        const src = isDiv ? existingDiv : existing;
+        const badgeDiv = isDiv ? `<span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-900">Divisions</span>` : '';
+
+        if (fieldType === 'text') {
+            return `
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">${label}</label>
+                <input type="text" data-col="${col}" data-type="text" data-table="${targetTable || schema.table}" value="${escapeHTML(src?.[col] ?? '')}" class="enq-dyn-field w-full p-2.5 border bg-white rounded-lg">
+            </div>`;
+        }
+
+        const step = isDiv ? '0.5' : (type === 'effectif_eleves' || fieldType === 'int' ? '1' : '0.01');
+        return `
         <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">${label}</label>
-            <input type="number" step="0.01" data-col="${col}" value="${existing?.[col] ?? ''}" class="enq-dyn-field w-full p-2.5 border rounded-lg bg-white font-mono">
-        </div>`).join('');
+            <label class="block text-xs font-medium text-slate-700 mb-1">${label}${badgeDiv}</label>
+            <input type="number" step="${step}" ${type !== 'economique' ? 'min="0"' : ''} data-col="${col}" data-type="${fieldType || 'float'}" data-table="${targetTable || schema.table}" value="${src?.[col] ?? ''}" class="enq-dyn-field w-full p-2.5 border ${isDiv ? 'border-sky-300 bg-sky-50/30' : 'bg-white'} rounded-lg font-mono">
+        </div>`;
+    }).join('');
+
+    if (type === 'economique') {
+        fieldsHtml += `
+        <div class="col-span-full mt-4 pt-4 border-t border-slate-200">
+            <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-bold text-slate-800 uppercase tracking-wide">Emprunts de l'établissement (T_EMPRUNT)</h4>
+                <button type="button" onclick="ajouterEmpruntEdition()" class="px-3 py-1.5 bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold rounded-lg shadow-sm">+ Ajouter un emprunt</button>
+            </div>
+            <div id="container-edit-emprunts" class="space-y-3"></div>
+        </div>`;
+    }
+
+    $('container-edit-enq-fields').innerHTML = fieldsHtml;
+
+    if (type === 'economique') {
+        renderEditEmprunts();
+    }
 
     showView('view-enquete-edit-form');
+}
+
+function syncEditEmpruntsFromDOM() {
+    editEmpruntsList.forEach((emp, idx) => {
+        const motifEl = document.getElementById(`edit-emp-motif-${idx}`);
+        if (!motifEl) return;
+        emp.T_EMPRUNT_MOTIF = motifEl.value;
+        emp.T_EMPRUNT_DATE = document.getElementById(`edit-emp-date-${idx}`)?.value || null;
+        const dureeVal = document.getElementById(`edit-emp-duree-${idx}`)?.value;
+        emp.T_EMPRUNT_DUREEMOIS = dureeVal !== '' ? parseInt(dureeVal, 10) : null;
+        const tauxVal = document.getElementById(`edit-emp-taux-${idx}`)?.value;
+        emp.T_EMPRUNT_TAUX = tauxVal !== '' ? parseFloat(tauxVal) : null;
+        const capVal = document.getElementById(`edit-emp-cap-${idx}`)?.value;
+        emp.T_EMPRUNT_CAPEMP = capVal !== '' ? parseFloat(capVal) : null;
+    });
+}
+
+function ajouterEmpruntEdition() {
+    syncEditEmpruntsFromDOM();
+    editEmpruntsList.push({
+        T_EMPRUNT_MOTIF: '',
+        T_EMPRUNT_DATE: '',
+        T_EMPRUNT_DUREEMOIS: '',
+        T_EMPRUNT_TAUX: '',
+        T_EMPRUNT_CAPEMP: ''
+    });
+    renderEditEmprunts();
+}
+
+function supprimerEmpruntEdition(idx) {
+    syncEditEmpruntsFromDOM();
+    const removed = editEmpruntsList.splice(idx, 1)[0];
+    if (removed && removed.T_EMPRUNT_id !== undefined && removed.T_EMPRUNT_id !== null) {
+        deletedEmpruntIds.push(removed.T_EMPRUNT_id);
+    }
+    renderEditEmprunts();
+}
+
+function renderEditEmprunts() {
+    const container = $('container-edit-emprunts');
+    if (!container) return;
+    if (!editEmpruntsList.length) {
+        container.innerHTML = `<p class="text-xs text-slate-400 italic py-2">Aucun emprunt enregistré pour cet établissement.</p>`;
+        return;
+    }
+    container.innerHTML = editEmpruntsList.map((emp, idx) => `
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+            <div class="md:col-span-4">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Motif / Nature</label>
+                <input type="text" id="edit-emp-motif-${idx}" value="${escapeHTML(emp.T_EMPRUNT_MOTIF ?? '')}" placeholder="Ex: Travaux..." class="w-full p-2 border bg-white rounded text-xs">
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Date début</label>
+                <input type="date" id="edit-emp-date-${idx}" value="${escapeHTML(emp.T_EMPRUNT_DATE ?? '')}" class="w-full p-2 border bg-white rounded text-xs font-mono">
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Durée (mois)</label>
+                <input type="number" step="1" min="0" id="edit-emp-duree-${idx}" value="${emp.T_EMPRUNT_DUREEMOIS ?? ''}" class="w-full p-2 border bg-white rounded text-xs font-mono">
+            </div>
+            <div class="md:col-span-1">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Taux (%)</label>
+                <input type="number" step="0.01" id="edit-emp-taux-${idx}" value="${emp.T_EMPRUNT_TAUX ?? ''}" class="w-full p-2 border bg-white rounded text-xs font-mono">
+            </div>
+            <div class="md:col-span-2">
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Montant (€)</label>
+                <input type="number" step="0.01" id="edit-emp-cap-${idx}" value="${emp.T_EMPRUNT_CAPEMP ?? ''}" class="w-full p-2 border bg-white rounded text-xs font-mono">
+            </div>
+            <div class="md:col-span-1 flex justify-end">
+                <button type="button" onclick="supprimerEmpruntEdition(${idx})" title="Supprimer cet emprunt" class="px-2.5 py-2 bg-red-100 hover:bg-red-200 text-red-800 rounded text-xs font-bold">✕</button>
+            </div>
+        </div>
+    `).join('');
 }
 
 async function sauvegarderEditionEnquete(event) {
     event.preventDefault();
     if (!currentEditEnqueteCtx) return;
-    const { etabId, annee, schema, isNew } = currentEditEnqueteCtx;
+    const { type, etabId, annee, schema, isNew, isNewDiv } = currentEditEnqueteCtx;
     const payload = { [schema.idCol]: etabId, [schema.anneeCol]: annee };
+    const divPayload = schema.divTable ? { [schema.divIdCol]: etabId, [schema.divAnneeCol]: annee } : null;
+
     document.querySelectorAll('.enq-dyn-field').forEach(inp => {
-        payload[inp.dataset.col] = inp.value !== '' ? parseFloat(inp.value) : 0;
+        if (inp.dataset.type === 'text') {
+            payload[inp.dataset.col] = inp.value.trim();
+            return;
+        }
+        const val = inp.value !== '' ? (inp.dataset.type === 'int' ? parseInt(inp.value, 10) : parseFloat(inp.value)) : 0;
+        if (inp.dataset.table === 'T_DIVISION' && divPayload) {
+            divPayload[inp.dataset.col] = Math.round(val * 100) / 100;
+        } else {
+            payload[inp.dataset.col] = val;
+        }
     });
 
-    const res = isNew
-        ? await supabaseClient.from(schema.table).insert([payload])
-        : await supabaseClient.from(schema.table).update(payload).eq(schema.idCol, etabId).eq(schema.anneeCol, annee);
+    const ops = [
+        isNew
+            ? supabaseClient.from(schema.table).insert([payload])
+            : supabaseClient.from(schema.table).update(payload).eq(schema.idCol, etabId).eq(schema.anneeCol, annee)
+    ];
 
-    if (res.error) return alert("Erreur lors de l'enregistrement : " + res.error.message);
+    if (schema.divTable && divPayload) {
+        ops.push(
+            isNewDiv
+                ? supabaseClient.from(schema.divTable).insert([divPayload])
+                : supabaseClient.from(schema.divTable).update(divPayload).eq(schema.divIdCol, etabId).eq(schema.divAnneeCol, annee)
+        );
+    }
+
+    if (type === 'economique') {
+        syncEditEmpruntsFromDOM();
+
+        if (deletedEmpruntIds.length > 0) {
+            ops.push(supabaseClient.from('T_EMPRUNT').delete().in('T_EMPRUNT_id', deletedEmpruntIds));
+        }
+
+        const toUpdate = editEmpruntsList.filter(e => e.T_EMPRUNT_id !== undefined && e.T_EMPRUNT_id !== null);
+        const toInsert = editEmpruntsList.filter(e => e.T_EMPRUNT_id === undefined || e.T_EMPRUNT_id === null);
+
+        toUpdate.forEach(emp => {
+            ops.push(
+                supabaseClient.from('T_EMPRUNT').update({
+                    T_EMPRUNT_MOTIF: emp.T_EMPRUNT_MOTIF || '',
+                    T_EMPRUNT_DATE: emp.T_EMPRUNT_DATE || null,
+                    T_EMPRUNT_DUREEMOIS: emp.T_EMPRUNT_DUREEMOIS !== '' ? emp.T_EMPRUNT_DUREEMOIS : null,
+                    T_EMPRUNT_TAUX: emp.T_EMPRUNT_TAUX !== '' ? emp.T_EMPRUNT_TAUX : null,
+                    T_EMPRUNT_CAPEMP: emp.T_EMPRUNT_CAPEMP !== '' ? emp.T_EMPRUNT_CAPEMP : null
+                }).eq('T_EMPRUNT_id', emp.T_EMPRUNT_id)
+            );
+        });
+
+        if (toInsert.length > 0) {
+            const insertRows = toInsert
+                .filter(emp => (emp.T_EMPRUNT_MOTIF && emp.T_EMPRUNT_MOTIF.trim() !== '') || emp.T_EMPRUNT_CAPEMP !== null)
+                .map(emp => ({
+                    T_EMPRUNT_ETAB: etabId,
+                    T_EMPRUNT_MOTIF: emp.T_EMPRUNT_MOTIF || '',
+                    T_EMPRUNT_DATE: emp.T_EMPRUNT_DATE || null,
+                    T_EMPRUNT_DUREEMOIS: emp.T_EMPRUNT_DUREEMOIS !== '' ? emp.T_EMPRUNT_DUREEMOIS : null,
+                    T_EMPRUNT_TAUX: emp.T_EMPRUNT_TAUX !== '' ? emp.T_EMPRUNT_TAUX : null,
+                    T_EMPRUNT_CAPEMP: emp.T_EMPRUNT_CAPEMP !== '' ? emp.T_EMPRUNT_CAPEMP : null
+                }));
+            if (insertRows.length > 0) {
+                ops.push(supabaseClient.from('T_EMPRUNT').insert(insertRows));
+            }
+        }
+    }
+
+    const results = await Promise.all(ops);
+    const err = results.find(r => r.error)?.error;
+    if (err) return alert("Erreur lors de l'enregistrement : " + err.message);
     alert("✅ Données d'enquête enregistrées avec succès !");
     showView('view-courriels-enquetes');
 }

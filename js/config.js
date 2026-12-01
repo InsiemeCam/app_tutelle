@@ -53,7 +53,7 @@ const exportStore = {
     personnes: [], etablissements: [], ogec: [], apel: [], dioceses: [],
     synthese_eco: [], eff_personnel: [], effectifs_6ans: [], emprunteur: [],
     synthese_reseau: [], remunerations_ce: [], etat_triennaux: [],
-    org_triennaux: [], etat_visites_tutelle: []
+    org_triennaux: [], etat_visites_tutelle: [], eleves_divisions: []
 };
 
 // =========================================================================

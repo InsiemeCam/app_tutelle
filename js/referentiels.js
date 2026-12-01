@@ -198,7 +198,7 @@ async function loadAllDropdownReferences() {
 
     const etabOptions = (e) => `<option value="${e.ETAB_id}">${escapeHTML(e.ETAB_ville)} — ${escapeHTML(e.ETAB_nom)}</option>`;
     ['PERS_etab', 'UP_etablissement'].forEach(id => fillSelect(id, etabRes.data, etabOptions, '-- Choisir un établissement --'));
-    ['select-eco-etab', 'select-emprunteur-etab', 'select-effpers-etab'].forEach(id => fillSelect(id, etabRes.data, etabOptions, ''));
+    ['select-eco-etab', 'select-emprunteur-etab', 'select-effpers-etab', 'select-div-etab'].forEach(id => fillSelect(id, etabRes.data, etabOptions, ''));
 
     fillSelect('ETAB_DIO', dioRes.data, d => `<option value="${d.DIO_id}">${escapeHTML(d.DIO_NOM)}</option>`, '-- Choisir un diocèse --');
     fillSelect('ETAB_OGEC', ogecRes.data, o => `<option value="${o.OGEC_id}">${escapeHTML(o.OGEC_nom)} (${escapeHTML(o.OGEC_ville)})</option>`, '-- Choisir un OGEC --');

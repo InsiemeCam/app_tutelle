@@ -200,11 +200,11 @@ async function openCarteEtablissements(forceRefresh = false) {
 
     if (!leafletMapEtabs) {
         leafletMapEtabs = L.map('map-etablissements', { preferCanvas: true }).setView([46.603354, 1.888334], 6);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16,
-    crossOrigin: true,
-    attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
-}).addTo(leafletMapEtabs);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 16,
+            crossOrigin: true,
+            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
+        }).addTo(leafletMapEtabs);
         leafletMarkersGroup = L.featureGroup().addTo(leafletMapEtabs);
     } else {
         leafletMarkersGroup.clearLayers();
@@ -424,7 +424,6 @@ async function exportCarteEtablissementsPDF() {
             b.y + b.h + margin < a.y
         );
 
-        // Trier du nord au sud pour un placement régulier
         uniqueCities.sort((a, b) => a.py - b.py);
 
         uniqueCities.forEach(({ px, py, ville }) => {
@@ -432,7 +431,6 @@ async function exportCarteEtablissementsPDF() {
             const boxW = textW + 8;
             const boxH = 16;
 
-            // Positions candidates autour du point (droite, gauche, bas, haut, diagonales, puis écartées)
             const radii = [12, 24, 38, 54, 72];
             let chosenRect = null;
             let usedRadius = 12;
@@ -440,14 +438,14 @@ async function exportCarteEtablissementsPDF() {
             searchLoop:
             for (const r of radii) {
                 const candidates = [
-                    { x: px + r, y: py - boxH / 2 },                   // Droite
-                    { x: px - r - boxW, y: py - boxH / 2 },            // Gauche
-                    { x: px - boxW / 2, y: py + r },                   // Bas
-                    { x: px - boxW / 2, y: py - r - boxH },            // Haut
-                    { x: px + r * 0.75, y: py + r * 0.75 },            // Bas-Droite
-                    { x: px + r * 0.75, y: py - r * 0.75 - boxH },     // Haut-Droite
-                    { x: px - r * 0.75 - boxW, y: py + r * 0.75 },     // Bas-Gauche
-                    { x: px - r * 0.75 - boxW, y: py - r * 0.75 - boxH } // Haut-Gauche
+                    { x: px + r, y: py - boxH / 2 },
+                    { x: px - r - boxW, y: py - boxH / 2 },
+                    { x: px - boxW / 2, y: py + r },
+                    { x: px - boxW / 2, y: py - r - boxH },
+                    { x: px + r * 0.75, y: py + r * 0.75 },
+                    { x: px + r * 0.75, y: py - r * 0.75 - boxH },
+                    { x: px - r * 0.75 - boxW, y: py + r * 0.75 },
+                    { x: px - r * 0.75 - boxW, y: py - r * 0.75 - boxH }
                 ];
 
                 for (const cand of candidates) {
@@ -461,7 +459,6 @@ async function exportCarteEtablissementsPDF() {
                 }
             }
 
-            // Repli si zone ultra-saturée
             if (!chosenRect) {
                 chosenRect = { x: Math.min(canvasW - boxW - 6, px + 12), y: Math.max(6, py - boxH / 2), w: boxW, h: boxH };
                 usedRadius = 12;
@@ -469,7 +466,6 @@ async function exportCarteEtablissementsPDF() {
 
             occupiedRects.push(chosenRect);
 
-            // Petit trait de rappel si l'étiquette a dû être décalée loin du point
             if (usedRadius > 14) {
                 const targetX = Math.max(chosenRect.x, Math.min(px, chosenRect.x + chosenRect.w));
                 const targetY = Math.max(chosenRect.y, Math.min(py, chosenRect.y + chosenRect.h));
@@ -481,7 +477,6 @@ async function exportCarteEtablissementsPDF() {
                 ctx.stroke();
             }
 
-            // Cartouche blanc + texte
             ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
             ctx.fillRect(chosenRect.x, chosenRect.y, chosenRect.w, chosenRect.h);
             ctx.strokeStyle = '#94a3b8';
@@ -492,7 +487,6 @@ async function exportCarteEtablissementsPDF() {
             ctx.fillText(ville, chosenRect.x + 4, chosenRect.y + 12);
         });
 
-        // Insertion de l'image de la carte sur la Page 1 du PDF
         const imgData = canvas.toDataURL('image/png');
         const imgW = pageW - 24;
         const imgH = Math.min(pageH - 28, (canvasH * imgW) / canvasW);
@@ -596,8 +590,10 @@ async function loadAnneesScolairesSelect() {
     const html = annees.map(a => `<option value="${a}" ${a === exerciceEnCours ? 'selected' : ''}>${a}</option>`).join('');
     [
         'select-eco-annee',
+        'select-fiche-recap-annee',
         'select-effpers-annee-ref',
         'select-effectifs-annee-ref',
+        'select-div-annee-ref',
         'TARIF_anneescolaire',
         'select-facture-annee',
         'edit-enq-annee',
@@ -608,6 +604,32 @@ async function loadAnneesScolairesSelect() {
         const el = $(id);
         if (el) el.innerHTML = html;
     });
+
+    // Peuple également la liste des établissements de la fiche récapitulative
+    await populateFicheRecapEtabSelect();
+}
+
+async function populateFicheRecapEtabSelect() {
+    const select = $('select-fiche-recap-etab');
+    if (!select) return;
+
+    const { data: etabs, error } = await supabaseClient
+        .from('T_ETABLISSEMENT')
+        .select('ETAB_id, ETAB_nom, ETAB_ville')
+        .order('ETAB_ville');
+
+    if (error) {
+        console.error("Erreur chargement établissements (fiche récap) :", error);
+        return;
+    }
+
+    const currentVal = select.value;
+    select.innerHTML = '<option value="">-- Sélectionner un établissement --</option>' +
+        (etabs || []).map(e =>
+            `<option value="${escapeHTML(e.ETAB_id)}">${escapeHTML(e.ETAB_ville || '')} — ${escapeHTML(e.ETAB_nom || '')}</option>`
+        ).join('');
+
+    if (currentVal) select.value = currentVal;
 }
 
 async function generateSyntheseEco() {
@@ -885,3 +907,782 @@ function exportDataToExcel(storeKey) {
     XLSX.utils.book_append_sheet(wb, ws, "Export");
     XLSX.writeFile(wb, `export_${storeKey}_${new Date().toISOString().split('T')[0]}.xlsx`);
 }
+
+async function generateTableauElevesDivisions() {
+    const etabId = $('select-div-etab').value;
+    const anneeN = $('select-div-annee-ref').value;
+    if (!etabId || !anneeN) return alert("Veuillez sélectionner un établissement et une année scolaire.");
+
+    const yN = parseInt(anneeN.split('-')[0], 10);
+    const annees = [`${yN - 2}-${yN - 1}`, `${yN - 1}-${yN}`, anneeN];
+
+    const [{ data: etab, error: e1 }, { data: effs, error: e2 }, { data: divs, error: e3 }] = await Promise.all([
+        supabaseClient.from('T_ETABLISSEMENT').select('*').eq('ETAB_id', etabId).maybeSingle(),
+        supabaseClient.from('T_EFFECTIF').select('*').eq('EFFECTIF_etab', etabId),
+        supabaseClient.from('T_DIVISION').select('*').eq('DIV_etab', etabId)
+    ]);
+
+    if (e1 || e2 || e3) {
+        return alert("Erreur lors du chargement des données élèves / divisions : " + (e1?.message || e2?.message || e3?.message));
+    }
+
+    $('lbl-div-ville').innerText = etab?.ETAB_ville || '';
+    $('lbl-div-etab-nom').innerText = etab?.ETAB_nom || '';
+    $('lbl-div-annee-ref').innerText = anneeN;
+
+    $('tr-div-headers').innerHTML = `<th class="p-3 text-left">Niveau / Unité pédagogique</th>` +
+        annees.map((an, idx) => `<th class="p-3 text-right ${idx === 2 ? 'bg-red-800' : ''}">${escapeHTML(an)}<br><span class="text-[11px] font-normal opacity-90">Élèves / Div. (E/D)</span></th>`).join('');
+
+    const niveaux = [
+        { label: 'Maternelle', getEff: r => Number(r.EFFECTIF_maternelle) || 0, getDiv: d => Number(d.DIV_maternelle) || 0 },
+        { label: 'Élémentaire', getEff: r => Number(r.EFFECTIF_elementaire) || 0, getDiv: d => Number(d.DIV_elementaire) || 0 },
+        { label: 'Collège', getEff: r => Number(r.EFFECTIF_college) || 0, getDiv: d => Number(d.DIV_college) || 0 },
+        { label: 'Lycée Général et Technologique', getEff: r => Number(r['EFFECTIF_lyceegeneral et technologique'] || r.EFFECTIF_lycee_general) || 0, getDiv: d => Number(d.DIV_lgt) || 0 },
+        { label: 'Lycée Professionnel', getEff: r => Number(r.EFFECTIF_lyceeprofessionnel) || 0, getDiv: d => Number(d.DIV_lp) || 0 },
+        { label: 'BTS et Classes Préparatoires', getEff: r => Number(r.EFFECTIF_btsprepa) || 0, getDiv: d => Number(d.DIV_btsprepa) || 0 }
+    ];
+
+    const dataByAnnee = annees.map(an => {
+        const effRec = (effs || []).find(x => String(x.EFFECTIF_anneescolaire || x.ANNEESCOLAIRE || '').trim() === an) || {};
+        const divRec = (divs || []).find(x => String(x.DIV_anneescolaire || x.ANNEESCOLAIRE || '').trim() === an) || {};
+        const sumEffSansFcfa = niveaux.reduce((acc, n) => acc + n.getEff(effRec), 0);
+        const divTotal = divRec.DIV_total !== undefined && divRec.DIV_total !== null
+            ? (Number(divRec.DIV_total) || 0)
+            : niveaux.reduce((acc, n) => acc + n.getDiv(divRec), 0);
+        return { annee: an, effRec, divRec, sumEffSansFcfa, divTotal };
+    });
+
+    exportStore.eleves_divisions = [];
+
+    const rowsHtml = niveaux.map(niv => {
+        const expRow = { Niveau: niv.label };
+        const cells = dataByAnnee.map((d, idx) => {
+            const eff = niv.getEff(d.effRec);
+            const div = niv.getDiv(d.divRec);
+            const ratio = div > 0 ? (eff / div).toFixed(2) : '-';
+            expRow[`${d.annee}_Effectif`] = eff;
+            expRow[`${d.annee}_Divisions`] = div;
+            expRow[`${d.annee}_E_sur_D`] = ratio !== '-' ? Number(ratio) : '';
+            const display = (eff === 0 && div === 0)
+                ? '-'
+                : `<span class="font-bold text-slate-900">${ratio}</span> <span class="text-xs text-slate-500">(${eff} él. / ${div} div.)</span>`;
+            return `<td class="p-2.5 text-right font-mono ${idx === 2 ? 'bg-red-50/40' : ''}">${display}</td>`;
+        }).join('');
+        exportStore.eleves_divisions.push(expRow);
+        return `<tr class="hover:bg-slate-50"><td class="p-2.5 font-medium">${niv.label}</td>${cells}</tr>`;
+    }).join('');
+
+    const totRowExp = { Niveau: 'E/D ÉTABLISSEMENT (Total élèves hors FCFA / DIV_total)' };
+    const totCells = dataByAnnee.map((d, idx) => {
+        const ratioEtab = d.divTotal > 0 ? (d.sumEffSansFcfa / d.divTotal).toFixed(2) : '-';
+        totRowExp[`${d.annee}_Effectif`] = d.sumEffSansFcfa;
+        totRowExp[`${d.annee}_Divisions`] = d.divTotal;
+        totRowExp[`${d.annee}_E_sur_D`] = ratioEtab !== '-' ? Number(ratioEtab) : '';
+        const display = (d.sumEffSansFcfa === 0 && d.divTotal === 0)
+            ? '-'
+            : `<span class="text-base font-extrabold text-red-900">${ratioEtab}</span> <span class="text-xs text-slate-600">(${d.sumEffSansFcfa} él. / ${d.divTotal} div.)</span>`;
+        return `<td class="p-3 text-right font-mono ${idx === 2 ? 'bg-red-100/70' : 'bg-red-50/60'}">${display}</td>`;
+    }).join('');
+    exportStore.eleves_divisions.push(totRowExp);
+
+    $('tb-div-body').innerHTML = rowsHtml + `
+        <tr class="bg-red-50 font-bold text-red-950 border-t-2 border-red-300">
+            <td class="p-3">E/D ÉTABLISSEMENT <span class="block text-[11px] font-normal text-slate-600">Somme des effectifs (hors FCFA) / DIV_total</span></td>
+            ${totCells}
+        </tr>`;
+
+    showView('view-eleves-divisions-result');
+}
+
+// =========================================================================
+// 6 BIS. FICHE RÉCAPITULATIVE ÉTABLISSEMENT RECTO / VERSO (PDF)
+// =========================================================================
+async function loadImageAsDataURL(url) {
+    try {
+        const resp = await fetch(url, { mode: 'cors' });
+        if (!resp.ok) return null;
+        const blob = await resp.blob();
+        return await new Promise(resolve => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+        });
+    } catch {
+        return null;
+    }
+}
+
+async function renderMiniCarteFranceDataURL(lat, lon, ville) {
+    const canvasW = 360;
+    const canvasH = 260;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvasW;
+    canvas.height = canvasH;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#e8eef5';
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    const zoom = 5;
+    const tileSize = 256;
+    const lon2tile = (l, z) => ((l + 180) / 360) * Math.pow(2, z);
+    const lat2tile = (la, z) => {
+        const rad = (la * Math.PI) / 180;
+        return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
+    };
+
+    const centerLat = 46.75;
+    const centerLon = 2.55;
+    const centerTileX = lon2tile(centerLon, zoom);
+    const centerTileY = lat2tile(centerLat, zoom);
+
+    const minTileX = Math.floor(centerTileX - canvasW / (2 * tileSize));
+    const maxTileX = Math.ceil(centerTileX + canvasW / (2 * tileSize));
+    const minTileY = Math.floor(centerTileY - canvasH / (2 * tileSize));
+    const maxTileY = Math.ceil(centerTileY + canvasH / (2 * tileSize));
+
+    const tilePromises = [];
+    for (let tx = minTileX; tx <= maxTileX; tx++) {
+        for (let ty = minTileY; ty <= maxTileY; ty++) {
+            tilePromises.push(new Promise(resolve => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    const dx = (tx - centerTileX) * tileSize + canvasW / 2;
+                    const dy = (ty - centerTileY) * tileSize + canvasH / 2;
+                    ctx.drawImage(img, dx, dy, tileSize, tileSize);
+                    resolve();
+                };
+                img.onerror = () => resolve();
+                img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/${zoom}/${ty}/${tx}`;
+            }));
+        }
+    }
+    await Promise.all(tilePromises);
+
+    if (lat !== null && lon !== null && !isNaN(lat) && !isNaN(lon)) {
+        const px = (lon2tile(lon, zoom) - centerTileX) * tileSize + canvasW / 2;
+        const py = (lat2tile(lat, zoom) - centerTileY) * tileSize + canvasH / 2;
+
+        if (px >= 8 && px <= canvasW - 8 && py >= 8 && py <= canvasH - 8) {
+            ctx.beginPath();
+            ctx.arc(px, py, 14, 0, 2 * Math.PI);
+            ctx.fillStyle = 'rgba(127, 29, 29, 0.22)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(px, py, 7.5, 0, 2 * Math.PI);
+            ctx.fillStyle = '#7f1d1d';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            if (ville) {
+                const label = String(ville).trim().toUpperCase();
+                ctx.font = 'bold 13px Helvetica, Arial, sans-serif';
+                const tw = ctx.measureText(label).width;
+                const bw = tw + 10;
+                const bh = 19;
+                let bx = px + 11;
+                if (bx + bw > canvasW - 6) bx = px - bw - 11;
+                let by = py - bh / 2;
+                by = Math.max(6, Math.min(canvasH - bh - 6, by));
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+                ctx.fillRect(bx, by, bw, bh);
+                ctx.strokeStyle = '#7f1d1d';
+                ctx.lineWidth = 1.2;
+                ctx.strokeRect(bx, by, bw, bh);
+                ctx.fillStyle = '#7f1d1d';
+                ctx.fillText(label, bx + 5, by + 13.5);
+            }
+        }
+    }
+
+    return canvas.toDataURL('image/png');
+}
+
+async function generateFicheRecapEtablissementPDF() {
+    if (!window.jspdf?.jsPDF) {
+        return alert("La bibliothèque PDF est en cours de chargement, veuillez réessayer.");
+    }
+
+    const etabId = $('select-fiche-recap-etab')?.value;
+    const anneeN = $('select-fiche-recap-annee')?.value;
+    if (!etabId || !anneeN) {
+        return alert("Veuillez sélectionner un établissement et une année scolaire de référence.");
+    }
+
+    const btn = $('btn-generate-fiche-recap');
+    const origText = btn ? btn.innerText : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = "⏳ Génération de la fiche PDF...";
+    }
+
+    try {
+        const yN = parseInt(anneeN.split('-')[0], 10);
+        const annees = [`${yN - 2}-${yN - 1}`, `${yN - 1}-${yN}`, anneeN];
+
+        const [
+            { data: etab, error: e1 },
+            { data: ups },
+            { data: ogecs },
+            { data: apels },
+            { data: dioceses },
+            { data: vts },
+            { data: effs },
+            { data: divs },
+            { data: pers },
+            { data: ecos },
+            { data: emprunts },
+            personMap,
+            logoDataUrl
+        ] = await Promise.all([
+            supabaseClient.from('T_ETABLISSEMENT').select('*').eq('ETAB_id', etabId).maybeSingle(),
+            supabaseClient.from('T_UNITE_PEDAGOGIQUE').select('*').eq('UP_etablissement', etabId),
+            supabaseClient.from('T_OGEC').select('*'),
+            supabaseClient.from('T_APEL').select('*'),
+            supabaseClient.from('T_DIOCESE').select('*'),
+            supabaseClient.from('T_VT').select('*').eq('VT_etab', etabId),
+            supabaseClient.from('T_EFFECTIF').select('*').eq('EFFECTIF_etab', etabId),
+            supabaseClient.from('T_DIVISION').select('*').eq('DIV_etab', etabId),
+            supabaseClient.from('T_EFFPERSONNEL').select('*').eq('EFF_id', etabId),
+            supabaseClient.from('T_ECO').select('*').eq('ECO_id', etabId),
+            supabaseClient.from('T_EMPRUNT').select('*').eq('T_EMPRUNT_ETAB', etabId),
+            getPersonMap(),
+            loadImageAsDataURL('https://insiemecam.github.io/app_tutelle/logo_tutelle.jpg')
+        ]);
+
+        if (e1 || !etab) {
+            return alert("Erreur lors du chargement de l'établissement : " + (e1?.message || "introuvable"));
+        }
+
+        let lat = etab.ETAB_latitude !== null && etab.ETAB_latitude !== undefined && etab.ETAB_latitude !== ''
+            ? parseFloat(String(etab.ETAB_latitude).replace(',', '.'))
+            : null;
+        let lon = etab.ETAB_longitude !== null && etab.ETAB_longitude !== undefined && etab.ETAB_longitude !== ''
+            ? parseFloat(String(etab.ETAB_longitude).replace(',', '.'))
+            : null;
+
+        if (lat === null || lon === null || isNaN(lat) || isNaN(lon)) {
+            const coords = await geocodeEtablissementAdresse(etab, {});
+            if (coords) {
+                [lat, lon] = coords;
+            }
+        }
+
+        const miniMapDataUrl = await renderMiniCarteFranceDataURL(lat, lon, etab.ETAB_ville);
+
+        const ogec = (ogecs || []).find(o => String(o.OGEC_id).trim() === String(etab.ETAB_OGEC || '').trim());
+        const apel = (apels || []).find(a => String(a.APEL_id).trim() === String(etab.ETAB_apel || '').trim());
+        const dio = (dioceses || []).find(d => String(d.DIO_id).trim() === String(etab.ETAB_DIO || '').trim());
+
+        const pdtOgec = ogec
+            ? (personMap[ogec['OGEC_président']] || (ogec.OGEC_pdtNOM ? `${ogec.OGEC_pdttitre || ''} ${ogec.OGEC_pdtNOM} ${ogec.OGEC_pdtprenom || ''}`.trim() : 'Non renseigné'))
+            : 'Non renseigné';
+        const pdtApel = apel ? (personMap[apel.APEL_president] || 'Non renseigné') : 'Non renseigné';
+        const coordo = personMap[etab.ETAB_COORDO] || 'Non renseigné';
+        const gestionnaire = personMap[etab.ETAB_GESTION] || 'Non renseigné';
+
+        const sortedVts = [...(vts || [])].sort((a, b) => {
+            const da = new Date(a['VT_dernière'] || a.VT_debut || 0).getTime();
+            const db = new Date(b['VT_dernière'] || b.VT_debut || 0).getTime();
+            return db - da;
+        });
+        const lastVt = sortedVts[0] || null;
+        const rawVtDate = lastVt ? (lastVt['VT_dernière'] || lastVt.VT_debut) : null;
+        const lastVtDateStr = rawVtDate && !isNaN(new Date(rawVtDate).getTime())
+            ? new Date(rawVtDate).toLocaleDateString('fr-FR')
+            : 'Aucune visite enregistrée';
+        const prochaineVtStr = lastVt?.['VT_annéeprochaine'] || 'Non planifiée';
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        const margin = 12;
+        const contentW = pageW - margin * 2;
+        const dateEdition = new Date().toLocaleDateString('fr-FR');
+
+        // =================================================================
+        // EN-TÊTE INSTITUTIONNEL AVEC MINI-CARTE (COMMUN RECTO / VERSO)
+        // =================================================================
+        const drawHeaderWithMiniMap = (pageLabel) => {
+            doc.setFillColor(127, 29, 29);
+            doc.rect(0, 0, pageW, 38, 'F');
+
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(margin, 4.5, 24, 29, 1.5, 1.5, 'F');
+            if (logoDataUrl) {
+                try {
+                    doc.addImage(logoDataUrl, 'JPEG', margin + 1.5, 6, 21, 26);
+                } catch { /* fallback texte */ }
+            } else {
+                doc.setTextColor(127, 29, 29);
+                doc.setFontSize(7.5);
+                doc.setFont('helvetica', 'bold');
+                doc.text("TUTELLE\nMÉRICIENNE", margin + 12, 17, { align: 'center' });
+            }
+
+            const textX = margin + 28;
+            doc.setTextColor(254, 202, 202);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'bold');
+            doc.text("TUTELLE MÉRICIENNE — FICHE DE SYNTHÈSE ÉTABLISSEMENT", textX, 9.5);
+
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(13.5);
+            doc.setFont('helvetica', 'bold');
+            const titreEtab = `${(etab.ETAB_ville || '').toUpperCase()} — ${etab.ETAB_nom || ''}`;
+            const titreLines = doc.splitTextToSize(titreEtab, 114);
+            doc.text(titreLines.slice(0, 2), textX, 16.5);
+
+            doc.setTextColor(241, 245, 249);
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'normal');
+            const subY = titreLines.length > 1 ? 28.5 : 24.5;
+            doc.text(`Période triennale : ${annees[0]} à ${annees[2]}  |  Édité le ${dateEdition}`, textX, subY);
+            doc.text(`Dernière visite de tutelle : ${lastVtDateStr}  (Prochaine : ${prochaineVtStr})`, textX, subY + 4.8);
+
+            const mapW = 39;
+            const mapH = 31;
+            const mapX = pageW - margin - mapW;
+            const mapY = 3.5;
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(mapX - 0.8, mapY - 0.8, mapW + 1.6, mapH + 1.6, 1.5, 1.5, 'F');
+            if (miniMapDataUrl) {
+                doc.addImage(miniMapDataUrl, 'PNG', mapX, mapY, mapW, mapH);
+            }
+
+            doc.setDrawColor(203, 213, 225);
+            doc.line(margin, pageH - 10, pageW - margin, pageH - 10);
+            doc.setTextColor(100, 116, 139);
+            doc.setFontSize(7.5);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Tutelle Méricienne — ${etab.ETAB_nom || ''} (${etab.ETAB_ville || ''})`, margin, pageH - 6);
+            doc.text(`${pageLabel} — Réf. ${annees[2]}`, pageW - margin, pageH - 6, { align: 'right' });
+        };
+
+        const drawSectionTitle = (title, yPos) => {
+            doc.setFillColor(241, 245, 249);
+            doc.setDrawColor(127, 29, 29);
+            doc.rect(margin, yPos, contentW, 6.5, 'F');
+            doc.setFillColor(127, 29, 29);
+            doc.rect(margin, yPos, 2.2, 6.5, 'F');
+            doc.setTextColor(127, 29, 29);
+            doc.setFontSize(9.5);
+            doc.setFont('helvetica', 'bold');
+            doc.text(title.toUpperCase(), margin + 5, yPos + 4.5);
+            return yPos + 8.5;
+        };
+
+        const drawTable = (headers, rows, colWidths, startY, alignments = []) => {
+            let curY = startY;
+            const headerH = 6.5;
+
+            doc.setFillColor(127, 29, 29);
+            doc.rect(margin, curY, contentW, headerH, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(8);
+            doc.setFont('helvetica', 'bold');
+
+            let curX = margin;
+            headers.forEach((h, idx) => {
+                const align = alignments[idx] || 'left';
+                const tx = align === 'right' ? curX + colWidths[idx] - 2.5 : align === 'center' ? curX + colWidths[idx] / 2 : curX + 2.5;
+                doc.text(String(h), tx, curY + 4.4, { align });
+                curX += colWidths[idx];
+            });
+            curY += headerH;
+
+            rows.forEach((rowObj, rIdx) => {
+                const cells = Array.isArray(rowObj) ? rowObj : rowObj.cells;
+                const isBold = !Array.isArray(rowObj) && rowObj.bold;
+                const isHighlight = !Array.isArray(rowObj) && rowObj.highlight;
+                const rowH = 5.6;
+
+                if (isHighlight) {
+                    doc.setFillColor(254, 242, 242);
+                    doc.rect(margin, curY, contentW, rowH, 'F');
+                } else if (isBold) {
+                    doc.setFillColor(241, 245, 249);
+                    doc.rect(margin, curY, contentW, rowH, 'F');
+                } else if (rIdx % 2 === 1) {
+                    doc.setFillColor(248, 250, 252);
+                    doc.rect(margin, curY, contentW, rowH, 'F');
+                }
+
+                doc.setDrawColor(226, 232, 240);
+                doc.line(margin, curY + rowH, margin + contentW, curY + rowH);
+
+                doc.setTextColor(isHighlight ? 127 : 30, isHighlight ? 29 : 41, isHighlight ? 29 : 59);
+                doc.setFontSize(7.8);
+                doc.setFont('helvetica', isBold || isHighlight ? 'bold' : 'normal');
+
+                let cellX = margin;
+                cells.forEach((val, idx) => {
+                    const align = alignments[idx] || 'left';
+                    const tx = align === 'right' ? cellX + colWidths[idx] - 2.5 : align === 'center' ? cellX + colWidths[idx] / 2 : cellX + 2.5;
+                    doc.text(String(val ?? '-'), tx, curY + 3.9, { align });
+                    cellX += colWidths[idx];
+                });
+
+                curY += rowH;
+            });
+
+            doc.setDrawColor(203, 213, 225);
+            doc.rect(margin, startY, contentW, curY - startY);
+            return curY + 4;
+        };
+
+        // =================================================================
+        // PAGE 1 (RECTO) : IDENTITÉ, VISITE DE TUTELLE, EFFECTIFS & E/D
+        // =================================================================
+        drawHeaderWithMiniMap("Recto (Page 1/2)");
+        let y = 43;
+
+        y = drawSectionTitle("1. Identité de l'établissement, gouvernance & vie de tutelle", y);
+
+        const colLeftW = contentW * 0.52;
+        const colRightW = contentW * 0.48;
+        const boxH = 44;
+
+        doc.setFillColor(248, 250, 252);
+        doc.setDrawColor(203, 213, 225);
+        doc.roundedRect(margin, y, colLeftW - 2, boxH, 1.5, 1.5, 'FD');
+        doc.roundedRect(margin + colLeftW + 2, y, colRightW - 2, boxH, 1.5, 1.5, 'FD');
+
+        const adresseStr = [etab.ETAB_adresse, etab.ETAB_complémentadresse, `${etab.ETAB_codepostal || ''} ${etab.ETAB_ville || ''}`.trim()].filter(Boolean).join(', ');
+        const leftItems = [
+            ['Adresse :', adresseStr || 'Non renseignée'],
+            ['Contact :', [etab.ETAB_telephone, etab.ETAB_courriel].filter(Boolean).join(' | ') || 'N/c'],
+            ['Diocèse / Région :', `${dio?.DIO_NOM || 'N/c'} (${etab.ETAB_REGION || 'N/c'})`],
+            ['Facturation :', `${etab.ETAB_facturation || 'N/c'}  |  Code : ${etab.ETAB_id}`],
+            ['Dernière visite :', `${lastVtDateStr}  (Prochaine : ${prochaineVtStr})`]
+        ];
+        let ly = y + 5.5;
+        leftItems.forEach(([k, v], idx) => {
+            doc.setFontSize(7.8);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(idx === 4 ? 127 : 71, idx === 4 ? 29 : 85, idx === 4 ? 29 : 105);
+            doc.text(k, margin + 3, ly);
+            doc.setFont('helvetica', idx === 4 ? 'bold' : 'normal');
+            doc.setTextColor(idx === 4 ? 127 : 15, idx === 4 ? 29 : 23, idx === 4 ? 29 : 42);
+            const wrapped = doc.splitTextToSize(v, colLeftW - 31);
+            doc.text(wrapped[0], margin + 29, ly);
+            ly += 7.8;
+        });
+
+        const rightItems = [
+            ['CE Coordonnateur :', coordo],
+            ['Gestionnaire :', gestionnaire],
+            ['OGEC :', ogec ? `${ogec.OGEC_nom || ''} (SIRET: ${ogec.OGEC_siret || 'N/c'})` : 'Non renseigné'],
+            ['Président OGEC :', pdtOgec],
+            ['Président APEL :', pdtApel]
+        ];
+        let ry = y + 5.5;
+        rightItems.forEach(([k, v]) => {
+            doc.setFontSize(7.8);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(71, 85, 105);
+            doc.text(k, margin + colLeftW + 5, ry);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(15, 23, 42);
+            const wrapped = doc.splitTextToSize(v, colRightW - 34);
+            doc.text(wrapped[0], margin + colLeftW + 33, ry);
+            ry += 7.8;
+        });
+        y += boxH + 4;
+
+        y = drawSectionTitle("2. Unités pédagogiques rattachées", y);
+        const upHeaders = ["Unité Pédagogique", "Type", "RNE / UAI", "Chef d'établissement"];
+        const upWidths = [contentW * 0.36, contentW * 0.16, contentW * 0.16, contentW * 0.32];
+        const upRows = (ups && ups.length)
+            ? ups.map(u => [
+                u.UP_NOM || '-',
+                u.UP_type || '-',
+                u.UP_rne || '-',
+                personMap[u.UP_chefetablissement] || 'Non renseigné'
+            ])
+            : [["Aucune unité pédagogique rattachée", "-", "-", "-"]];
+        y = drawTable(upHeaders, upRows, upWidths, y, ['left', 'left', 'center', 'left']);
+
+        y = drawSectionTitle(`3. Effectifs élèves & taux d'encadrement pédagogique (E/D) — ${annees[0]} à ${annees[2]}`, y);
+
+        const niveaux = [
+            { label: 'Maternelle', getEff: r => Number(r.EFFECTIF_maternelle) || 0, getDiv: d => Number(d.DIV_maternelle) || 0 },
+            { label: 'Élémentaire', getEff: r => Number(r.EFFECTIF_elementaire) || 0, getDiv: d => Number(d.DIV_elementaire) || 0 },
+            { label: 'Collège', getEff: r => Number(r.EFFECTIF_college) || 0, getDiv: d => Number(d.DIV_college) || 0 },
+            { label: 'Lycée Général & Techno', getEff: r => Number(r['EFFECTIF_lyceegeneral et technologique'] || r.EFFECTIF_lycee_general) || 0, getDiv: d => Number(d.DIV_lgt) || 0 },
+            { label: 'Lycée Professionnel', getEff: r => Number(r.EFFECTIF_lyceeprofessionnel) || 0, getDiv: d => Number(d.DIV_lp) || 0 },
+            { label: 'BTS & Classes Préparatoires', getEff: r => Number(r.EFFECTIF_btsprepa) || 0, getDiv: d => Number(d.DIV_btsprepa) || 0 }
+        ];
+
+        const effDivByAnnee = annees.map(an => {
+            const effRec = (effs || []).find(x => String(x.EFFECTIF_anneescolaire || x.ANNEESCOLAIRE || '').trim() === an) || {};
+            const divRec = (divs || []).find(x => String(x.DIV_anneescolaire || x.ANNEESCOLAIRE || '').trim() === an) || {};
+            const sumHorsFcfa = niveaux.reduce((acc, n) => acc + n.getEff(effRec), 0);
+            const fcfa = Number(effRec.EFFECTIF_fcfa) || 0;
+            const totEleves = sumTotalEleves(effRec);
+            const divTotal = divRec.DIV_total !== undefined && divRec.DIV_total !== null
+                ? (Number(divRec.DIV_total) || 0)
+                : niveaux.reduce((acc, n) => acc + n.getDiv(divRec), 0);
+            return { an, effRec, divRec, sumHorsFcfa, fcfa, totEleves, divTotal };
+        });
+
+        const edHeaders = [
+            "Niveau d'enseignement",
+            `${annees[0]} (Él. / Div. / E/D)`,
+            `${annees[1]} (Él. / Div. / E/D)`,
+            `${annees[2]} (Él. / Div. / E/D)`
+        ];
+        const edWidths = [contentW * 0.34, contentW * 0.22, contentW * 0.22, contentW * 0.22];
+
+        const fmtCellED = (eff, div) => {
+            if (!eff && !div) return '-';
+            const ratio = div > 0 ? (eff / div).toFixed(1) : '-';
+            return `${eff} él. | ${div} d. | E/D ${ratio}`;
+        };
+
+        const edRows = niveaux.map(niv => ({
+            cells: [
+                niv.label,
+                ...effDivByAnnee.map(d => fmtCellED(niv.getEff(d.effRec), niv.getDiv(d.divRec)))
+            ]
+        }));
+
+        edRows.push({
+            cells: [
+                "Formation Continue / Apprentissage (FC/FA)",
+                ...effDivByAnnee.map(d => d.fcfa ? `${d.fcfa} él.` : '-')
+            ]
+        });
+
+        edRows.push({
+            bold: true,
+            cells: [
+                "TOTAL ÉLÈVES ÉTABLISSEMENT",
+                ...effDivByAnnee.map(d => d.totEleves ? `${d.totEleves} élèves` : '-')
+            ]
+        });
+
+        edRows.push({
+            highlight: true,
+            cells: [
+                "E/D GLOBAL ÉTABLISSEMENT (Hors FC/FA)",
+                ...effDivByAnnee.map(d => {
+                    if (!d.sumHorsFcfa && !d.divTotal) return '-';
+                    const ratio = d.divTotal > 0 ? (d.sumHorsFcfa / d.divTotal).toFixed(2) : '-';
+                    return `${ratio}  (${d.sumHorsFcfa} / ${d.divTotal} div.)`;
+                })
+            ]
+        });
+
+        y = drawTable(edHeaders, edRows, edWidths, y, ['left', 'right', 'right', 'right']);
+
+        y = drawSectionTitle(`4. Effectifs du personnel & taux d'encadrement global — ${annees[0]} à ${annees[2]}`, y);
+
+        const persCats = [
+            ['EFF_DIRTOT', 'EFF_DIRETP', 'Direction'],
+            ['EFF_ENSSCTOT', 'EFF_ENSSCETP', 'Enseignants sous contrat'],
+            ['EFF_ENSHCTOT', 'EFF_ENHSCETP', 'Enseignants hors contrat'],
+            ['EFF_PVSTOT', 'EFF_PVSETP', 'Vie scolaire / ASEM'],
+            ['EFF_GAITOT', 'EFF_GAIETP', 'Administration / Gestion'],
+            ['EFF_ENTTOT', 'EFF_ENTETP', 'Entretien & Restauration'],
+            ['EFF_PASTOTOT', 'EFF_PASTOETP', 'Animation Pastorale'],
+            ['EFF_AUTTOT', 'EFF_AUTETP', 'Autres personnels']
+        ];
+
+        const persByAnnee = annees.map(an => {
+            const r = (pers || []).find(x => String(x.EFF_exercice || x.EFF_ANNEE || '').trim() === an) || {};
+            let sumPers = 0, sumEtp = 0;
+            persCats.forEach(([kTot, kEtp]) => {
+                sumPers += Number(r[kTot]) || 0;
+                sumEtp += Number(r[kEtp]) || 0;
+            });
+            return { an, r, sumPers, sumEtp };
+        });
+
+        const persHeaders = [
+            "Catégorie de personnel",
+            `${annees[0]} (Eff. / ETP)`,
+            `${annees[1]} (Eff. / ETP)`,
+            `${annees[2]} (Eff. / ETP)`
+        ];
+        const persWidths = [contentW * 0.40, contentW * 0.20, contentW * 0.20, contentW * 0.20];
+
+        const persRows = persCats.map(([kTot, kEtp, label]) => ({
+            cells: [
+                label,
+                ...persByAnnee.map(p => {
+                    const tot = Number(p.r[kTot]) || 0;
+                    const etp = Number(p.r[kEtp]) || 0;
+                    return (!tot && !etp) ? '-' : `${tot} pers. (${etp.toFixed(2)} ETP)`;
+                })
+            ]
+        }));
+
+        persRows.push({
+            bold: true,
+            cells: [
+                "TOTAL PERSONNEL (Physique / ETP)",
+                ...persByAnnee.map(p => (!p.sumPers && !p.sumEtp) ? '-' : `${p.sumPers} pers. (${p.sumEtp.toFixed(2)} ETP)`)
+            ]
+        });
+
+        persRows.push({
+            highlight: true,
+            cells: [
+                "Taux d'encadrement global (Élèves / ETP)",
+                ...persByAnnee.map((p, idx) => {
+                    const totEl = effDivByAnnee[idx].totEleves;
+                    return (p.sumEtp > 0 && totEl > 0) ? `${(totEl / p.sumEtp).toFixed(2)} élèves / ETP` : '-';
+                })
+            ]
+        });
+
+        drawTable(persHeaders, persRows, persWidths, y, ['left', 'right', 'right', 'right']);
+
+        // =================================================================
+        // PAGE 2 (VERSO) : INDICATEURS ÉCONOMIQUES (3 ANS) & EMPRUNTS
+        // =================================================================
+        doc.addPage();
+        drawHeaderWithMiniMap("Verso (Page 2/2)");
+        let y2 = 43;
+
+        y2 = drawSectionTitle(`5. Synthèse économique et financière sur 3 exercices (${annees[0]} à ${annees[2]})`, y2);
+
+        const ecoMetrics = annees.map((an, idx) => {
+            const r = (ecos || []).find(x => String(x.ECO_EXERCICE || x.ECO_exercice || '').trim() === an) || {};
+            const cc = Number(r.ECO_CC) || 0;
+            const prod = Number(r.ECO_PROFONC) || 0;
+            const caf = Number(r.ECO_CAF) || 0;
+            const annemp = Number(r.ECO_ANNEMP) || 0;
+            const msal = Number(r.ECO_MSAL) || 0;
+            const fdr = Number(r.ECO_FDR) || 0;
+            const treso = Number(r.ECO_TRESO) || 0;
+            const dette = Number(r.ECO_DETTE) || 0;
+            const capEmpDu = Number(r.ECO_CAPEMPDU) || dette;
+            const invImm = Number(r.ECO_INVIMM) || 0;
+            const invMob = Number(r.ECO_INVMOB) || 0;
+            const fact = Number(r.ECO_FACTFAM) || 0;
+            const imp = Number(r.ECO_IMPFAM) || 0;
+            const repas = Number(r.ECO_NBREPAS) || 0;
+            const totEl = effDivByAnnee[idx].totEleves;
+
+            return {
+                cc, prod,
+                resCourant: prod - cc,
+                caf,
+                pctCaf: prod ? (caf / prod) * 100 : null,
+                annemp,
+                mna: caf - annemp,
+                msal,
+                pctMsal: prod ? (msal / prod) * 100 : null,
+                fdr,
+                fdrJours: cc ? (fdr / cc) * 365 : null,
+                treso,
+                capEmpDu,
+                capRemb: caf > 0 ? capEmpDu / caf : null,
+                invTot: invImm + invMob,
+                fact,
+                factParEleve: totEl > 0 && fact > 0 ? fact / totEl : null,
+                imp,
+                pctImp: fact > 0 ? (imp / fact) * 100 : null,
+                repas
+            };
+        });
+
+        const fmtEur = v => (v === null || v === undefined || isNaN(v)) ? '-' : Math.round(v).toLocaleString('fr-FR') + ' €';
+        const fmtPct = v => (v === null || v === undefined || isNaN(v)) ? '-' : v.toFixed(1) + ' %';
+        const fmtJrs = v => (v === null || v === undefined || isNaN(v)) ? '-' : Math.round(v) + ' jours';
+        const fmtAns = v => (v === null || v === undefined || isNaN(v)) ? '-' : v.toFixed(1) + ' an(s)';
+        const fmtInt = v => (!v || isNaN(v)) ? '-' : Math.round(v).toLocaleString('fr-FR');
+
+        const ecoRowsDef = [
+            { label: "Produits de fonctionnement courant", key: "prod", fmt: fmtEur, bold: true },
+            { label: "Charges de fonctionnement courant", key: "cc", fmt: fmtEur, bold: true },
+            { label: "Solde d'exploitation courante (Produits - Charges)", key: "resCourant", fmt: fmtEur, highlight: true },
+            { label: "Capacité d'Autofinancement (CAF)", key: "caf", fmt: fmtEur, bold: true },
+            { label: "Ratio CAF / Produits courants", key: "pctCaf", fmt: fmtPct },
+            { label: "Annuité des emprunts (Capital remboursé)", key: "annemp", fmt: fmtEur },
+            { label: "Marge Nette d'Autofinancement (CAF - Annuité emprunt)", key: "mna", fmt: fmtEur, highlight: true },
+            { label: "Masse salariale globale", key: "msal", fmt: fmtEur, bold: true },
+            { label: "Poids de la masse salariale / Produits courants", key: "pctMsal", fmt: fmtPct },
+            { label: "Fonds de Roulement (FDR)", key: "fdr", fmt: fmtEur, bold: true },
+            { label: "Fonds de roulement en jours de charges courantes", key: "fdrJours", fmt: fmtJrs },
+            { label: "Trésorerie en fin d'exercice", key: "treso", fmt: fmtEur },
+            { label: "Capital d'emprunt restant dû en fin d'exercice", key: "capEmpDu", fmt: fmtEur },
+            { label: "Capacité de remboursement (Dette / CAF)", key: "capRemb", fmt: fmtAns },
+            { label: "Investissements totaux (Immobilier + Mobilier)", key: "invTot", fmt: fmtEur },
+            { label: "Facturation totale aux familles", key: "fact", fmt: fmtEur, bold: true },
+            { label: "Contribution moyenne facturée par élève", key: "factParEleve", fmt: fmtEur },
+            { label: "Total des impayés familles", key: "imp", fmt: fmtEur },
+            { label: "Taux d'impayés familles (%)", key: "pctImp", fmt: fmtPct },
+            { label: "Nombre de repas servis aux élèves", key: "repas", fmt: fmtInt }
+        ];
+
+        const ecoHeaders = ["Indicateurs économiques & financiers", annees[0], annees[1], `${annees[2]} (Réf.)`];
+        const ecoWidths = [contentW * 0.49, contentW * 0.17, contentW * 0.17, contentW * 0.17];
+        const ecoRows = ecoRowsDef.map(def => ({
+            bold: def.bold,
+            highlight: def.highlight,
+            cells: [
+                def.label,
+                def.fmt(ecoMetrics[0][def.key]),
+                def.fmt(ecoMetrics[1][def.key]),
+                def.fmt(ecoMetrics[2][def.key])
+            ]
+        }));
+
+        y2 = drawTable(ecoHeaders, ecoRows, ecoWidths, y2, ['left', 'right', 'right', 'right']);
+
+        y2 = drawSectionTitle("6. État des emprunts enregistrés de l'établissement", y2);
+        const empHeaders = ["Date début", "Motif / Nature de l'emprunt", "Durée", "Taux", "Montant initial"];
+        const empWidths = [contentW * 0.15, contentW * 0.45, contentW * 0.12, contentW * 0.10, contentW * 0.18];
+
+        const activeEmprunts = (emprunts || []).slice(0, 8);
+        const empRows = activeEmprunts.length
+            ? activeEmprunts.map(emp => {
+                const rawD = emp.T_EMPRUNT_DATE ? String(emp.T_EMPRUNT_DATE).slice(0, 10) : '';
+                const dFmt = /^\d{4}-\d{2}-\d{2}$/.test(rawD) ? rawD.split('-').reverse().join('/') : (rawD || '-');
+                const duree = emp.T_EMPRUNT_DUREEMOIS ? `${emp.T_EMPRUNT_DUREEMOIS} mois` : '-';
+                const taux = emp.T_EMPRUNT_TAUX !== null && emp.T_EMPRUNT_TAUX !== undefined ? `${Number(emp.T_EMPRUNT_TAUX).toFixed(2)} %` : '-';
+                const cap = emp.T_EMPRUNT_CAPEMP ? fmtEur(Number(emp.T_EMPRUNT_CAPEMP)) : '-';
+                return [dFmt, emp.T_EMPRUNT_MOTIF || 'Emprunt', duree, taux, cap];
+            })
+            : [["-", "Aucun emprunt enregistré pour cet établissement", "-", "-", "-"]];
+
+        y2 = drawTable(empHeaders, empRows, empWidths, y2, ['center', 'left', 'right', 'right', 'right']);
+
+        if (y2 < pageH - 36) {
+            y2 = drawSectionTitle("7. Observations & points de vigilance du service de tutelle", y2);
+            const noteH = Math.max(18, pageH - y2 - 14);
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(203, 213, 225);
+            doc.roundedRect(margin, y2, contentW, noteH, 1.5, 1.5, 'D');
+            for (let lineY = y2 + 6.5; lineY < y2 + noteH - 2; lineY += 6.5) {
+                doc.setDrawColor(241, 245, 249);
+                doc.line(margin + 3, lineY, margin + contentW - 3, lineY);
+            }
+        }
+
+        const safeVille = (etab.ETAB_ville || 'etablissement').replace(/[^a-zA-Z0-9_-]/g, '_');
+        doc.save(`Fiche_Synthese_${safeVille}_${anneeN}.pdf`);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = origText;
+        }
+    }
+}
+
+// Initialisation automatique de la liste des établissements pour la fiche récapitulative
+document.addEventListener('DOMContentLoaded', () => {
+    if (typeof supabaseClient !== 'undefined') {
+        populateFicheRecapEtabSelect();
+    }
+});
