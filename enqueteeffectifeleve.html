@@ -86,7 +86,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_maternelle">Nombre de divisions en maternelle</label>
-            <input type="number" id="DIV_maternelle" min="0" value="0">
+            <input type="number" id="DIV_maternelle" min="0" step="0.5" value="0">
           </div>
           <div class="form-group">
             <label for="EFFECTIF_elementaire">Effectif en classe élémentaire</label>
@@ -94,7 +94,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_elementaire">Nombre de divisions en élémentaire</label>
-            <input type="number" id="DIV_elementaire" min="0" value="0">
+            <input type="number" id="DIV_elementaire" min="0" step="0.5" value="0">
           </div>
         </div>
       </div>
@@ -115,7 +115,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_college">Nombre de divisions au collège</label>
-            <input type="number" id="DIV_college" min="0" value="0">
+            <input type="number" id="DIV_college" min="0" step="0.5" value="0">
           </div>
         </div>
       </div>
@@ -136,7 +136,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_lgt">Nombre de divisions en LGT</label>
-            <input type="number" id="DIV_lgt" min="0" value="0">
+            <input type="number" id="DIV_lgt" min="0" step="0.5" value="0">
           </div>
         </div>
       </div>
@@ -157,7 +157,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_lp">Nombre de divisions en LP</label>
-            <input type="number" id="DIV_lp" min="0" value="0">
+            <input type="number" id="DIV_lp" min="0" step="0.5" value="0">
           </div>
         </div>
       </div>
@@ -178,7 +178,7 @@
           </div>
           <div class="form-group">
             <label for="DIV_btsprepa">Nombre de divisions en BTS et prépas</label>
-            <input type="number" id="DIV_btsprepa" min="0" value="0">
+            <input type="number" id="DIV_btsprepa" min="0" step="0.5" value="0">
           </div>
         </div>
       </div>
@@ -228,14 +228,28 @@
     } catch(e) { console.error("Erreur d'initialisation Supabase", e); }
 
     const urlParams = new URLSearchParams(window.location.search);
-    const etabId = urlParams.get('EFFECTIF_etab') || urlParams.get('DIV_etab') || urlParams.get('ETAB_id') || urlParams.get('id');
-    const exerciceParam = urlParams.get('exercice') || '2025-2026';
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const getParam = (...keys) => {
+      for (const k of keys) {
+        const v = urlParams.get(k) || hashParams.get(k);
+        if (v && v.trim() !== '') return v.trim();
+      }
+      return null;
+    };
+
+    const etabId = getParam('EFFECTIF_etab', 'DIV_etab', 'ETAB_id', 'id', 'etab_id');
+    const exerciceParam = getParam('exercice', 'annee', 'anneescolaire', 'EFFECTIF_anneescolaire', 'ECO_EXERCICE', 'EFF_ANNEE');
 
     let isModificationMode = false;
 
     async function initialiserFormulaire() {
       if (!etabId) {
         document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucun identifiant d’établissement (EFFECTIF_etab) spécifié dans l’URL.';
+        return;
+      }
+
+      if (!exerciceParam || !/^\d{4}-\d{4}$/.test(exerciceParam)) {
+        document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucune année scolaire valide (format aaaa-aaaa) spécifiée dans l’URL.';
         return;
       }
 
@@ -386,12 +400,12 @@
       divisionDataCache = {
         DIV_etab: etabId,
         DIV_anneescolaire: annee,
-        DIV_maternelle: hasEcole ? parseInt(document.getElementById('DIV_maternelle').value) || 0 : 0,
-        DIV_elementaire: hasEcole ? parseInt(document.getElementById('DIV_elementaire').value) || 0 : 0,
-        DIV_college: hasCollege ? parseInt(document.getElementById('DIV_college').value) || 0 : 0,
-        DIV_lgt: hasLgt ? parseInt(document.getElementById('DIV_lgt').value) || 0 : 0,
-        DIV_lp: hasLp ? parseInt(document.getElementById('DIV_lp').value) || 0 : 0,
-        DIV_btsprepa: hasBtsPrepa ? parseInt(document.getElementById('DIV_btsprepa').value) || 0 : 0
+        DIV_maternelle: hasEcole ? parseFloat(document.getElementById('DIV_maternelle').value) || 0 : 0,
+        DIV_elementaire: hasEcole ? parseFloat(document.getElementById('DIV_elementaire').value) || 0 : 0,
+        DIV_college: hasCollege ? parseFloat(document.getElementById('DIV_college').value) || 0 : 0,
+        DIV_lgt: hasLgt ? parseFloat(document.getElementById('DIV_lgt').value) || 0 : 0,
+        DIV_lp: hasLp ? parseFloat(document.getElementById('DIV_lp').value) || 0 : 0,
+        DIV_btsprepa: hasBtsPrepa ? parseFloat(document.getElementById('DIV_btsprepa').value) || 0 : 0
       };
 
       const rows = [

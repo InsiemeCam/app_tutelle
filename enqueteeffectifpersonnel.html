@@ -1,4 +1,7 @@
-<meta charset="UTF-8">
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Enquête Effectifs Personnel</title>
   <!-- Chargement du SDK Supabase -->
@@ -35,8 +38,8 @@
     .review-table th, .review-table td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 0.95em; }
     .review-table th { background: #f1f5f9; color: #334155; }
   </style>
-
-
+</head>
+<body>
 
   <div class="card">
     <h2>Enquête Effectifs Personnel</h2>
@@ -67,7 +70,7 @@
       <!-- Bloc Année Scolaire -->
       <div class="form-group">
         <label for="EFF_ANNEE">Année scolaire</label>
-        <div class="comment">Champ non modifiable prérempli à partir du lien internet communiqué[cite: 2]</div>
+        <div class="comment">Champ non modifiable prérempli à partir du lien internet communiqué</div>
         <input type="text" id="EFF_ANNEE" readonly="">
       </div>
 
@@ -78,7 +81,7 @@
       </div>
       <div class="form-group">
         <label for="EFF_DIRETP">Nombre d’équivalent temps plein à la direction</label>
-        <div class="comment">Pour le premier degré mettre l’équivalent de la décharge (12 jours = 0,08, ¼ temps 0,25, 1/3 temps 0,33, ½ temps 0,5 et plein temps 1)[cite: 2] — <em>Ce champ doit être inférieur ou égal au précédent</em></div>
+        <div class="comment">Pour le premier degré mettre l’équivalent de la décharge (12 jours = 0,08, ¼ temps 0,25, 1/3 temps 0,33, ½ temps 0,5 et plein temps 1) — <em>Ce champ doit être inférieur ou égal au précédent</em></div>
         <input type="number" step="0.01" id="EFF_DIRETP" value="0" required="">
       </div>
 
@@ -89,7 +92,7 @@
       </div>
       <div class="form-group">
         <label for="EFF_ENSSCETP">Equivalent temps plein enseignants sous contrat</label>
-        <div class="comment">Ce champ doit être inférieur ou égal au précédent[cite: 2]</div>
+        <div class="comment">Ce champ doit être inférieur ou égal au précédent</div>
         <input type="number" step="0.01" id="EFF_ENSSCETP" value="0" required="">
       </div>
 
@@ -225,8 +228,17 @@
     } catch(e) { console.error("Erreur d'initialisation Supabase", e); }
 
     const urlParams = new URLSearchParams(window.location.search);
-    const etabId = urlParams.get('EFF_id') || urlParams.get('ETAB_id') || urlParams.get('id');
-    const exerciceParam = urlParams.get('exercice') || '2025-2026';
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const getParam = (...keys) => {
+      for (const k of keys) {
+        const v = urlParams.get(k) || hashParams.get(k);
+        if (v && v.trim() !== '') return v.trim();
+      }
+      return null;
+    };
+
+    const etabId = getParam('EFF_id', 'ETAB_id', 'id', 'etab_id');
+    const exerciceParam = getParam('exercice', 'annee', 'anneescolaire', 'EFF_ANNEE', 'ECO_EXERCICE', 'EFFECTIF_anneescolaire');
 
     let isModificationMode = false;
 
@@ -259,6 +271,11 @@
     async function initialiserFormulaire() {
       if (!etabId) {
         document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucun identifiant d’établissement (EFF_id) spécifié dans l’URL.';
+        return;
+      }
+
+      if (!exerciceParam || !/^\d{4}-\d{4}$/.test(exerciceParam)) {
+        document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucune année scolaire valide (format aaaa-aaaa) spécifiée dans l’URL.';
         return;
       }
 
@@ -369,7 +386,7 @@
         let valTot = parseFloat(document.getElementById(p.tot).value) || 0;
         let valEtp = parseFloat(document.getElementById(p.etp).value) || 0;
         if (valEtp > valTot) {
-          alert(`Erreur (${p.label}) : L'équivalent temps plein (${valEtp}) ne peut pas être supérieur au nombre total de personnes (${valTot})[cite: 2].`);
+          alert(`Erreur (${p.label}) : L'équivalent temps plein (${valEtp}) ne peut pas être supérieur au nombre total de personnes (${valTot}).`);
           document.getElementById(p.etp).focus();
           return;
         }
@@ -469,3 +486,5 @@
       document.getElementById('review-container').style.display = 'none';
     }
   </script>
+</body>
+</html>

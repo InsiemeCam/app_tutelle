@@ -1,4 +1,7 @@
-<meta charset="UTF-8">
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Enquête Données Économiques</title>
   <!-- Chargement du SDK Supabase -->
@@ -34,8 +37,8 @@
     .review-table th, .review-table td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 0.95em; }
     .review-table th { background: #f1f5f9; color: #334155; }
   </style>
-
-
+</head>
+<body>
 
   <div class="card">
     <h2>Enquête Données Économiques</h2>
@@ -287,8 +290,17 @@
     } catch(e) { console.error("Erreur d'initialisation Supabase", e); }
 
     const urlParams = new URLSearchParams(window.location.search);
-    const ecoId = urlParams.get('ECO_id') || urlParams.get('id') || urlParams.get('etab_id');
-    const exerciceParam = urlParams.get('exercice') || '2025-2026';
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const getParam = (...keys) => {
+      for (const k of keys) {
+        const v = urlParams.get(k) || hashParams.get(k);
+        if (v && v.trim() !== '') return v.trim();
+      }
+      return null;
+    };
+
+    const ecoId = getParam('ECO_id', 'id', 'etab_id', 'ETAB_id');
+    const exerciceParam = getParam('exercice', 'annee', 'anneescolaire', 'ECO_EXERCICE', 'EFF_ANNEE', 'EFFECTIF_anneescolaire');
 
     let empruntsArray = [];
     let isModificationMode = false;
@@ -330,6 +342,11 @@
     async function initialiserFormulaire() {
       if (!ecoId) {
         document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucun identifiant d’établissement (ECO_id) spécifié dans l’URL.';
+        return;
+      }
+
+      if (!exerciceParam || !/^\d{4}-\d{4}$/.test(exerciceParam)) {
+        document.getElementById('etab-container').innerHTML = '<strong>Erreur :</strong> Aucune année scolaire valide (format aaaa-aaaa) spécifiée dans l’URL.';
         return;
       }
 
@@ -613,3 +630,5 @@
       document.getElementById('review-container').style.display = 'none';
     }
   </script>
+</body>
+</html>
