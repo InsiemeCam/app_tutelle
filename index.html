@@ -1639,16 +1639,36 @@
             </div>
         </div>
 
-        <div id="modal-mfa" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-            <div class="bg-white p-6 rounded-xl shadow-xl max-w-sm w-full space-y-4 text-center">
+        <div id="modal-mfa" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+            <form onsubmit="verifyMfaCode(event)" class="bg-white p-6 rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full space-y-4 text-center">
+                <span class="text-xs font-semibold bg-red-900 text-white px-2.5 py-1 rounded uppercase">Sécurité renforcée</span>
                 <h3 class="text-xl font-bold text-red-900">Double Authentification (MFA)</h3>
-                <p class="text-xs text-slate-600">Saisissez le code à 6 chiffres généré par votre application Authenticator.</p>
-                <input type="text" id="mfa-code-input" maxlength="6" placeholder="123456" class="w-full text-center tracking-widest text-2xl font-mono p-2 border rounded-lg">
-                <div class="flex justify-end space-x-2 pt-2">
-                    <button onclick="toggleModal('modal-mfa', false)" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">Annuler</button>
-                    <button onclick="verifyMfaCode()" class="bg-red-900 text-white px-4 py-2 rounded-lg text-sm hover:bg-red-800">Valider</button>
+
+                <!-- Bloc affiché uniquement lors de la 1ère configuration -->
+                <div id="mfa-enroll-section" class="hidden bg-slate-50 p-3 rounded-xl border space-y-2">
+                    <p class="text-xs text-slate-700 font-medium">
+                        1. Scannez ce QR Code avec votre application d'authentification (Google Authenticator, Microsoft Authenticator, etc.) :
+                    </p>
+                    <img id="mfa-qr-img" src="" alt="QR Code MFA" class="mx-auto w-44 h-44 border p-2 rounded-lg bg-white shadow-sm" />
+                    <p class="text-[11px] text-slate-500">
+                        Ou saisissez la clé manuelle : <code id="mfa-secret-code" class="bg-white border px-1.5 py-0.5 rounded font-mono select-all text-slate-800"></code>
+                    </p>
                 </div>
-            </div>
+
+                <p id="mfa-instruction" class="text-xs text-slate-600">
+                    Saisissez le code à 6 chiffres généré par votre application Authenticator.
+                </p>
+
+                <input type="text" id="mfa-code-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required
+                       class="w-full text-center tracking-widest text-2xl font-mono p-2.5 border rounded-lg focus:ring-2 focus:ring-red-900">
+
+                <p id="mfa-error" class="text-xs text-red-600 font-medium hidden"></p>
+
+                <div class="flex justify-end space-x-2 pt-2 border-t">
+                    <button type="button" onclick="annulerMfa()" class="bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-300">Annuler</button>
+                    <button type="submit" id="btn-verify-mfa" class="bg-red-900 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-red-800">Valider</button>
+                </div>
+            </form>
         </div>
 
         <div id="modal-quick-person" class="hidden fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
