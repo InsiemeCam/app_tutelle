@@ -14,7 +14,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
     <script src="https://unpkg.com/leaflet-image@0.4.0/leaflet-image.js" crossorigin="" defer></script>
     <link rel="stylesheet" href="css/styles.css">
-    <script src="js/pwa-manifest.js?v=7.39.3"></script>
+    <script src="js/pwa-manifest.js?v=7.4"></script>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between">
 
@@ -24,7 +24,7 @@
             <div class="bg-white rounded-lg px-2 py-1 shadow-sm flex items-center justify-center shrink-0">
                 <img src="https://insiemecam.github.io/app_tutelle/logo_tutelle.jpg" alt="Logo Tutelle Méricienne" class="h-11 w-auto object-contain">
             </div>
-            <h1 class="text-xl font-bold">Tutelle Méricienne — Application de Gestion V 7.39</h1>
+            <h1 class="text-xl font-bold">Tutelle Méricienne — Application de Gestion V 7.4</h1>
         </div>
         <div id="user-session-info" class="text-sm hidden">
             Connecté en tant que <span id="lbl-current-user" class="font-semibold underline"></span> 
@@ -400,11 +400,13 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <button onclick="showView('view-annuaire-personnes-filter')" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Personnes</h3><p class="text-xs text-slate-500 mt-1">Édition par type (tri alphabétique)</p></button>
                 <button onclick="generateAnnuaireEtablissements()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Établissements</h3><p class="text-xs text-slate-500 mt-1">Classement par ville, UP et chefs d'établissement</p></button>
+                <button onclick="showView('view-fiche-recap-filter')" class="p-4 border-2 border-red-900/40 rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-red-50/40"><h3 class="font-bold text-red-900">📑 Fiche Récapitulative Établissement (PDF)</h3><p class="text-xs text-slate-600 mt-1">Synthèse recto/verso avec mini-carte en entête, effectifs, E/D, personnel, finances (3 ans) et visite de tutelle</p></button>
                 <button onclick="openCarteEtablissements()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-sky-50/40 border-sky-200"><h3 class="font-bold text-red-900">🗺️ Carte des Établissements</h3><p class="text-xs text-slate-500 mt-1">Carte interactive avec fiches établissements/UP au clic et export PDF</p></button>
                 <button onclick="generateAnnuaireOGEC()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - OGEC</h3><p class="text-xs text-slate-500 mt-1">Classement par ville, SIRET, adresses et bureaux</p></button>
                 <button onclick="generateAnnuaireAPEL()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - APEL</h3><p class="text-xs text-slate-500 mt-1">Classement par ville et membres du bureau</p></button>
                 <button onclick="generateAnnuaireDioceses()" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left"><h3 class="font-bold text-red-900">Annuaire - Diocèses</h3><p class="text-xs text-slate-500 mt-1">Évêques et directeurs diocésains</p></button>
                 <button onclick="showView('view-effectifs-filter')" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-slate-50 border-slate-200"><h3 class="font-bold text-red-900">Suivi des Effectifs (6 ans)</h3><p class="text-xs text-slate-500 mt-1">Tableau comparatif par ville, unités pédagogiques et évolution %</p></button>
+                <button onclick="showView('view-eleves-divisions-filter')" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-sky-50/40 border-sky-200"><h3 class="font-bold text-red-900">Élèves par Division (E/D - 3 ans)</h3><p class="text-xs text-slate-500 mt-1">Rapport élèves / division par type de classe et E/D établissement sur 3 ans</p></button>
                 <button onclick="showView('view-effectif-personnel-filter')" class="p-4 border rounded-xl hover:bg-red-50 hover:border-red-900 transition text-left bg-slate-50 border-slate-200"><h3 class="font-bold text-red-900">Effectifs du Personnel (6 ans)</h3><p class="text-xs text-slate-500 mt-1">Évolution des effectifs de personnel par établissement sur 6 périodes</p></button>
                 <button onclick="showView('view-synthese-eco-filter')" class="p-4 border rounded-xl hover:bg-red-50 border-red-900 transition text-left bg-red-50/30"><h3 class="font-bold text-red-900">Synthèse Économique</h3><p class="text-xs text-slate-500 mt-1">Tableau de bord triennal (T_ECO + T_EFFECTIF) &amp; Obligations</p></button>
                 <button onclick="generateSyntheseReseauFrance()" class="p-4 border rounded-xl hover:bg-red-50 border-red-900 transition text-left bg-amber-50/40"><h3 class="font-bold text-red-900">Synthèse Globale Réseau (France)</h3><p class="text-xs text-slate-500 mt-1">Cumul annuel : élèves par UP, personnel Enseignant/OGEC (Eff. &amp; ETP) et données financières</p></button>
@@ -506,6 +508,25 @@
             </div>
             <div id="annuaire-dioceses-container" class="space-y-8"></div>
             <div class="mt-8 border-t pt-4"><button onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-6 py-2 rounded-lg">Retour aux Éditions</button></div>
+        </div>
+
+        <!-- FICHE RÉCAPITULATIVE ÉTABLISSEMENT RECTO / VERSO (PDF) -->
+        <div id="view-fiche-recap-filter" class="app-view hidden max-w-lg mx-auto bg-white p-8 rounded-xl shadow-lg mt-10">
+            <span class="text-xs font-semibold bg-red-900 text-white px-2.5 py-1 rounded uppercase">Édition PDF Recto / Verso</span>
+            <h2 class="text-2xl font-semibold mt-2 mb-2 text-red-900">Fiche Récapitulative Établissement</h2>
+            <p class="text-xs text-slate-500 mb-6">Génère un document PDF A4 recto/verso à en-tête de la Tutelle Méricienne avec mini-carte de localisation, gouvernance, dernière visite de tutelle et suivi triennal (effectifs, E/D, personnel, données économiques).</p>
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-1">Établissement scolaire *</label>
+                <select id="select-fiche-recap-etab" class="w-full p-2.5 border rounded-lg bg-white"></select>
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-1">Année scolaire de référence (N) *</label>
+                <select id="select-fiche-recap-annee" class="w-full p-2.5 border rounded-lg bg-white font-semibold text-red-900"></select>
+            </div>
+            <div class="flex justify-between">
+                <button type="button" onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg">Retour</button>
+                <button type="button" id="btn-generate-fiche-recap" onclick="generateFicheRecapEtablissementPDF()" class="bg-red-900 text-white px-6 py-2 rounded-lg hover:bg-red-800 font-medium">📄 Générer la fiche PDF (Recto/Verso)</button>
+            </div>
         </div>
 
         <!-- SYNTHÈSE ÉCONOMIQUE -->
@@ -652,7 +673,7 @@
                     <label class="block text-sm font-medium mb-1">1. Type d'enquête *</label>
                     <select id="edit-enq-type" class="w-full p-2.5 border rounded-lg bg-white font-semibold text-slate-800">
                         <option value="economique">Données Économiques (T_ECO)</option>
-                        <option value="effectif_eleves">Effectifs Élèves (T_EFFECTIF)</option>
+                        <option value="effectif_eleves">Effectifs Élèves &amp; Divisions (T_EFFECTIF + T_DIVISION)</option>
                         <option value="effectif_personnel">Effectifs Personnel (T_EFFPERSONNEL)</option>
                     </select>
                 </div>
@@ -811,6 +832,48 @@
                 </div>
             </div>
             <div id="container-effectifs-villes" class="space-y-10 overflow-x-auto"></div>
+            <div class="mt-8 border-t pt-4"><button onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-6 py-2 rounded-lg">Retour aux Éditions</button></div>
+        </div>
+
+        <!-- ÉLÈVES PAR DIVISION (E/D SUR 3 ANS) -->
+        <div id="view-eleves-divisions-filter" class="app-view hidden max-w-lg mx-auto bg-white p-8 rounded-xl shadow-lg mt-10">
+            <h2 class="text-2xl font-semibold mb-4 text-red-900">Élèves par Division (E/D - 3 ans)</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-1">Établissement *</label>
+                <select id="select-div-etab" class="w-full p-2.5 border rounded-lg bg-white"></select>
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-1">Année la plus récente (N) *</label>
+                <select id="select-div-annee-ref" class="w-full p-2.5 border rounded-lg bg-white font-semibold text-red-900"></select>
+            </div>
+            <div class="flex justify-between">
+                <button onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg">Retour</button>
+                <button onclick="generateTableauElevesDivisions()" class="bg-red-900 text-white px-6 py-2 rounded-lg hover:bg-red-800 transition">Générer l'état</button>
+            </div>
+        </div>
+
+        <div id="view-eleves-divisions-result" class="app-view hidden bg-white p-8 rounded-xl shadow-lg mt-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4 gap-4">
+                <div>
+                    <span class="text-xs font-semibold bg-red-900 text-white px-2.5 py-1 rounded uppercase">Taux d'encadrement pédagogique (3 ans)</span>
+                    <h2 class="text-2xl font-bold text-slate-900 mt-1"><span id="lbl-div-ville"></span> — <span id="lbl-div-etab-nom"></span></h2>
+                    <p class="text-xs text-slate-500 mt-1">Rapport Élèves / Division (E/D) sur 3 ans — Année de référence (N) : <strong class="text-red-900" id="lbl-div-annee-ref"></strong></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportDataToExcel('eleves_divisions')" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm hover:bg-emerald-600 transition">📥 Exporter Excel</button>
+                    <button onclick="window.print()" class="bg-slate-700 text-white px-4 py-2 rounded-lg text-sm hover:bg-slate-600 transition">🖨️ Imprimer / PDF</button>
+                    <button onclick="showView('view-eleves-divisions-filter')" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm">Changer de critères</button>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm border-collapse border border-slate-200">
+                    <thead>
+                        <tr id="tr-div-headers" class="bg-red-900 text-white"></tr>
+                    </thead>
+                    <tbody id="tb-div-body" class="divide-y divide-slate-200"></tbody>
+                </table>
+            </div>
+            <p class="text-xs text-slate-500 mt-3 italic">* Le ratio E/D établissement est calculé en divisant la somme des effectifs élèves hors FC/FA par le total des divisions (DIV_total).</p>
             <div class="mt-8 border-t pt-4"><button onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-6 py-2 rounded-lg">Retour aux Éditions</button></div>
         </div>
 
@@ -1618,19 +1681,19 @@
     </main>
 
     <footer class="bg-slate-200 text-slate-600 text-center p-3 text-sm">
-        Application Web — Tutelle Méricienne V 7.39 &copy; 2026
+        Application Web — Tutelle Méricienne V 7.4 &copy; 2026
     </footer>
 
 
     <!-- Scripts de l'application (ordre de chargement séquentiel) -->
-    <script src="js/config.js?v=7.39.3"></script>
-    <script src="js/auth.js?v=7.39.4"></script>
-    <script src="js/referentiels.js?v=7.39.3"></script>
-    <script src="js/editions.js?v=7.39.4"></script>
-    <script src="js/com-enquetes.js?v=7.39.3"></script>
-    <script src="js/facturation.js?v=7.39.3"></script>
-    <script src="js/parametres.js?v=7.39.3"></script>
-    <script src="js/carriere.js?v=7.39.3"></script>
-    <script src="js/visites.js?v=7.39.3"></script>
+    <script src="js/config.js?v=7.4"></script>
+    <script src="js/auth.js?v=7.4"></script>
+    <script src="js/referentiels.js?v=7.4"></script>
+    <script src="js/editions.js?v=7.4"></script>
+    <script src="js/com-enquetes.js?v=7.4"></script>
+    <script src="js/facturation.js?v=7.4"></script>
+    <script src="js/parametres.js?v=7.4"></script>
+    <script src="js/carriere.js?v=7.4"></script>
+    <script src="js/visites.js?v=7.4"></script>
 </body>
 </html>
