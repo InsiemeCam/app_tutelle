@@ -1,16 +1,19 @@
-<meta charset="UTF-8">
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Enquête Effectifs Élèves</title>
+  <title>Enquête Effectifs Élèves et Divisions</title>
   <!-- Chargement du SDK Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; padding: 20px; background-color: #f4f6f8; color: #333; }
+    body { font-family: Arial, sans-serif; max-width: 850px; margin: 30px auto; padding: 20px; background-color: #f4f6f8; color: #333; }
     .card { background: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
     h2 { color: #1e3a8a; margin-top: 0; }
     h3 { color: #2563eb; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; margin-top: 25px; }
     .etab-info { background: #eff6ff; border-left: 4px solid #3b82f6; padding: 15px; margin-bottom: 20px; border-radius: 4px; font-size: 1.1em; }
     .alert-banner { background: #fef3c7; border-left: 4px solid #f59e0b; padding: 15px; margin-bottom: 20px; border-radius: 4px; color: #92400e; display: none; }
-    .form-group { margin-bottom: 20px; }
+    .form-group { margin-bottom: 18px; }
     label { display: block; margin-bottom: 5px; font-weight: bold; color: #1e293b; }
     .comment { font-size: 0.85em; color: #64748b; margin-bottom: 8px; font-style: italic; }
     input[type="text"], input[type="number"], select { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1em; }
@@ -18,6 +21,8 @@
     .radio-group { display: flex; gap: 20px; margin-top: 5px; }
     .radio-group label { font-weight: normal; cursor: pointer; display: flex; align-items: center; gap: 5px; }
     .conditional-section { background: #f8fafc; border: 1px dashed #cbd5e1; padding: 20px; border-radius: 6px; margin-top: 15px; display: none; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
     .btn-container { display: flex; gap: 10px; margin-top: 30px; }
     button { background: #2563eb; color: white; padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 1em; font-weight: bold; flex: 1; }
     button:hover { background: #1d4ed8; }
@@ -33,12 +38,13 @@
     .review-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
     .review-table th, .review-table td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; font-size: 0.95em; }
     .review-table th { background: #f1f5f9; color: #334155; }
+    .review-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
   </style>
-
-
+</head>
+<body>
 
   <div class="card">
-    <h2>Enquête Effectifs Élèves</h2>
+    <h2>Enquête Effectifs Élèves et Divisions</h2>
     
     <!-- En-tête Établissement -->
     <div id="etab-container" class="etab-info">
@@ -47,7 +53,7 @@
 
     <!-- Bannières d'avertissement modification -->
     <div id="existing-data-banner" class="alert-banner">
-      <strong>Attention :</strong> Des effectifs ont déjà été validés pour cet exercice.
+      <strong>Attention :</strong> Des données (effectifs et/ou divisions) ont déjà été validées pour cet exercice.
       <p style="margin: 10px 0 5px 0;">Voulez-vous modifier les données existantes ?</p>
       <div class="btn-container" style="margin-top: 10px;">
         <button type="button" class="warning" onclick="autoriserModification()">Oui, modifier les données</button>
@@ -73,13 +79,23 @@
         </div>
       </div>
       <div id="ecole-section" class="conditional-section">
-        <div class="form-group">
-          <label for="EFFECTIF_maternelle">Effectif en classe maternelle</label>
-          <input type="number" id="EFFECTIF_maternelle" value="0">
-        </div>
-        <div class="form-group">
-          <label for="EFFECTIF_elementaire">Effectif en classe élémentaire</label>
-          <input type="number" id="EFFECTIF_elementaire" value="0">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="EFFECTIF_maternelle">Effectif en classe maternelle</label>
+            <input type="number" id="EFFECTIF_maternelle" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_maternelle">Nombre de divisions en maternelle</label>
+            <input type="number" id="DIV_maternelle" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="EFFECTIF_elementaire">Effectif en classe élémentaire</label>
+            <input type="number" id="EFFECTIF_elementaire" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_elementaire">Nombre de divisions en élémentaire</label>
+            <input type="number" id="DIV_elementaire" min="0" value="0">
+          </div>
         </div>
       </div>
 
@@ -92,9 +108,15 @@
         </div>
       </div>
       <div id="college-section" class="conditional-section">
-        <div class="form-group">
-          <label for="EFFECTIF_college">Effectif en classe de collège</label>
-          <input type="number" id="EFFECTIF_college" value="0">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="EFFECTIF_college">Effectif en classe de collège</label>
+            <input type="number" id="EFFECTIF_college" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_college">Nombre de divisions au collège</label>
+            <input type="number" id="DIV_college" min="0" value="0">
+          </div>
         </div>
       </div>
 
@@ -107,9 +129,15 @@
         </div>
       </div>
       <div id="lyceegt-section" class="conditional-section">
-        <div class="form-group">
-          <label for="EFFECTIF_lyceegeneral et technologique">Effectif en classe de lycée général et technologique</label>
-          <input type="number" id="EFFECTIF_lyceegeneral et technologique" value="0">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="EFFECTIF_lyceegeneral et technologique">Effectif en lycée général et technologique</label>
+            <input type="number" id="EFFECTIF_lyceegeneral et technologique" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_lgt">Nombre de divisions en LGT</label>
+            <input type="number" id="DIV_lgt" min="0" value="0">
+          </div>
         </div>
       </div>
 
@@ -122,9 +150,15 @@
         </div>
       </div>
       <div id="lyceepro-section" class="conditional-section">
-        <div class="form-group">
-          <label for="EFFECTIF_lyceeprofessionnel">Effectif en classe de lycée professionnel</label>
-          <input type="number" id="EFFECTIF_lyceeprofessionnel" value="0">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="EFFECTIF_lyceeprofessionnel">Effectif en lycée professionnel</label>
+            <input type="number" id="EFFECTIF_lyceeprofessionnel" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_lp">Nombre de divisions en LP</label>
+            <input type="number" id="DIV_lp" min="0" value="0">
+          </div>
         </div>
       </div>
 
@@ -137,9 +171,15 @@
         </div>
       </div>
       <div id="btsprepa-section" class="conditional-section">
-        <div class="form-group">
-          <label for="EFFECTIF_btsprepa">Effectif en classe de BTS ou prépa voie scolaire</label>
-          <input type="number" id="EFFECTIF_btsprepa" value="0">
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="EFFECTIF_btsprepa">Effectif en BTS ou prépa voie scolaire</label>
+            <input type="number" id="EFFECTIF_btsprepa" min="0" value="0">
+          </div>
+          <div class="form-group">
+            <label for="DIV_btsprepa">Nombre de divisions en BTS et prépas</label>
+            <input type="number" id="DIV_btsprepa" min="0" value="0">
+          </div>
         </div>
       </div>
 
@@ -154,7 +194,7 @@
       <div id="fcfa-section" class="conditional-section">
         <div class="form-group">
           <label for="EFFECTIF_fcfa">Effectif de la formation continue ou de l’apprentissage</label>
-          <input type="number" id="EFFECTIF_fcfa" value="0">
+          <input type="number" id="EFFECTIF_fcfa" min="0" value="0">
         </div>
       </div>
 
@@ -188,22 +228,10 @@
     } catch(e) { console.error("Erreur d'initialisation Supabase", e); }
 
     const urlParams = new URLSearchParams(window.location.search);
-    const etabId = urlParams.get('EFFECTIF_etab') || urlParams.get('ETAB_id') || urlParams.get('id');
+    const etabId = urlParams.get('EFFECTIF_etab') || urlParams.get('DIV_etab') || urlParams.get('ETAB_id') || urlParams.get('id');
     const exerciceParam = urlParams.get('exercice') || '2025-2026';
 
     let isModificationMode = false;
-
-    // Dictionnaire des libellés conviviaux pour l'étape de relecture
-    const labelsDict = {
-      EFFECTIF_anneescolaire: "Année scolaire",
-      EFFECTIF_maternelle: "Effectif en classe maternelle",
-      EFFECTIF_elementaire: "Effectif en classe élémentaire",
-      EFFECTIF_college: "Effectif en classe de collège",
-      "EFFECTIF_lyceegeneral et technologique": "Effectif en classe de lycée général et technologique",
-      EFFECTIF_lyceeprofessionnel: "Effectif en classe de lycée professionnel",
-      EFFECTIF_btsprepa: "Effectif en classe de BTS ou prépa voie scolaire",
-      EFFECTIF_fcfa: "Effectif de la formation continue ou de l’apprentissage"
-    };
 
     async function initialiserFormulaire() {
       if (!etabId) {
@@ -227,17 +255,28 @@
         document.getElementById('etab-container').innerHTML = `<strong>Établissement :</strong> ${etabData.ETAB_nom} — <strong>Ville :</strong> ${etabData.ETAB_ville}`;
       }
 
-      // 2. Vérification si des effectifs existent DÉJÀ pour cet établissement et cette année scolaire
-      const { data: effData, error: effError } = await supabaseClient
-        .from('T_EFFECTIF')
-        .select('*')
-        .eq('EFFECTIF_etab', etabId)
-        .eq('EFFECTIF_anneescolaire', exerciceParam)
-        .maybeSingle();
+      // 2. Vérification simultanée dans T_EFFECTIF et T_DIVISION
+      const [effRes, divRes] = await Promise.all([
+        supabaseClient
+          .from('T_EFFECTIF')
+          .select('*')
+          .eq('EFFECTIF_etab', etabId)
+          .eq('EFFECTIF_anneescolaire', exerciceParam)
+          .maybeSingle(),
+        supabaseClient
+          .from('T_DIVISION')
+          .select('*')
+          .eq('DIV_etab', etabId)
+          .eq('DIV_anneescolaire', exerciceParam)
+          .maybeSingle()
+      ]);
 
-      if (effData) {
+      const effData = effRes.data;
+      const divData = divRes.data;
+
+      if (effData || divData) {
         document.getElementById('existing-data-banner').style.display = 'block';
-        preRemplirFormulaire(effData);
+        preRemplirFormulaire(effData || {}, divData || {});
       } else {
         document.getElementById('form-collecte').style.display = 'block';
       }
@@ -251,42 +290,55 @@
       document.getElementById('form-collecte').style.display = 'block';
     }
 
-    function preRemplirFormulaire(data) {
-      const fields = [
+    function preRemplirFormulaire(effData, divData) {
+      const effFields = [
         'EFFECTIF_maternelle', 'EFFECTIF_elementaire', 'EFFECTIF_college',
         'EFFECTIF_lyceegeneral et technologique', 'EFFECTIF_lyceeprofessionnel',
         'EFFECTIF_btsprepa', 'EFFECTIF_fcfa'
       ];
 
-      fields.forEach(f => {
-        if (data[f] !== undefined && data[f] !== null) {
+      effFields.forEach(f => {
+        if (effData[f] !== undefined && effData[f] !== null) {
           const el = document.getElementById(f);
-          if (el) el.value = data[f];
+          if (el) el.value = effData[f];
         }
       });
 
-      // Gestion de l'affichage des sections en fonction des valeurs enregistrées
-      if ((data.EFFECTIF_maternelle || 0) > 0 || (data.EFFECTIF_elementaire || 0) > 0) {
+      const divFields = [
+        'DIV_maternelle', 'DIV_elementaire', 'DIV_college',
+        'DIV_lgt', 'DIV_lp', 'DIV_btsprepa'
+      ];
+
+      divFields.forEach(f => {
+        if (divData[f] !== undefined && divData[f] !== null) {
+          const el = document.getElementById(f);
+          if (el) el.value = divData[f];
+        }
+      });
+
+      // Gestion de l'affichage des sections si effectif > 0 OU divisions > 0
+      if ((effData.EFFECTIF_maternelle || 0) > 0 || (effData.EFFECTIF_elementaire || 0) > 0 ||
+          (divData.DIV_maternelle || 0) > 0 || (divData.DIV_elementaire || 0) > 0) {
         document.getElementById('ecole_oui').checked = true;
         toggleSection('ecole-section', true);
       }
-      if ((data.EFFECTIF_college || 0) > 0) {
+      if ((effData.EFFECTIF_college || 0) > 0 || (divData.DIV_college || 0) > 0) {
         document.getElementById('college_oui').checked = true;
         toggleSection('college-section', true);
       }
-      if ((data["EFFECTIF_lyceegeneral et technologique"] || 0) > 0) {
+      if ((effData["EFFECTIF_lyceegeneral et technologique"] || 0) > 0 || (divData.DIV_lgt || 0) > 0) {
         document.getElementById('lyceegt_oui').checked = true;
         toggleSection('lyceegt-section', true);
       }
-      if ((data.EFFECTIF_lyceeprofessionnel || 0) > 0) {
+      if ((effData.EFFECTIF_lyceeprofessionnel || 0) > 0 || (divData.DIV_lp || 0) > 0) {
         document.getElementById('lyceepro_oui').checked = true;
         toggleSection('lyceepro-section', true);
       }
-      if ((data.EFFECTIF_btsprepa || 0) > 0) {
+      if ((effData.EFFECTIF_btsprepa || 0) > 0 || (divData.DIV_btsprepa || 0) > 0) {
         document.getElementById('btsprepa_oui').checked = true;
         toggleSection('btsprepa-section', true);
       }
-      if ((data.EFFECTIF_fcfa || 0) > 0) {
+      if ((effData.EFFECTIF_fcfa || 0) > 0) {
         document.getElementById('fcfa_oui').checked = true;
         toggleSection('fcfa-section', true);
       }
@@ -295,13 +347,14 @@
     function toggleSection(sectionId, show) {
       document.getElementById(sectionId).style.display = show ? 'block' : 'none';
       if (!show) {
-        // Remet à zéro les champs de la section si l'utilisateur répond "Non"
+        // Remet à zéro les champs (effectifs et divisions) de la section si l'utilisateur répond "Non"
         const inputs = document.getElementById(sectionId).querySelectorAll('input[type="number"]');
         inputs.forEach(input => input.value = 0);
       }
     }
 
-    let formDataCache = {};
+    let effectifDataCache = {};
+    let divisionDataCache = {};
 
     function preparerValidation() {
       const form = document.getElementById('form-collecte');
@@ -310,25 +363,62 @@
         return;
       }
 
-      formDataCache = {
+      const annee = document.getElementById('EFFECTIF_anneescolaire').value;
+      const hasEcole = document.querySelector('input[name="has_ecole"]:checked').value === 'oui';
+      const hasCollege = document.querySelector('input[name="has_college"]:checked').value === 'oui';
+      const hasLgt = document.querySelector('input[name="has_lyceegt"]:checked').value === 'oui';
+      const hasLp = document.querySelector('input[name="has_lyceepro"]:checked').value === 'oui';
+      const hasBtsPrepa = document.querySelector('input[name="has_btsprepa"]:checked').value === 'oui';
+      const hasFcfa = document.querySelector('input[name="has_fcfa"]:checked').value === 'oui';
+
+      effectifDataCache = {
         EFFECTIF_etab: etabId,
-        EFFECTIF_anneescolaire: document.getElementById('EFFECTIF_anneescolaire').value,
-        EFFECTIF_maternelle: document.querySelector('input[name="has_ecole"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_maternelle').value) || 0 : 0,
-        EFFECTIF_elementaire: document.querySelector('input[name="has_ecole"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_elementaire').value) || 0 : 0,
-        EFFECTIF_college: document.querySelector('input[name="has_college"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_college').value) || 0 : 0,
-        "EFFECTIF_lyceegeneral et technologique": document.querySelector('input[name="has_lyceegt"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_lyceegeneral et technologique').value) || 0 : 0,
-        EFFECTIF_lyceeprofessionnel: document.querySelector('input[name="has_lyceepro"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_lyceeprofessionnel').value) || 0 : 0,
-        EFFECTIF_btsprepa: document.querySelector('input[name="has_btsprepa"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_btsprepa').value) || 0 : 0,
-        EFFECTIF_fcfa: document.querySelector('input[name="has_fcfa"]:checked').value === 'oui' ? parseInt(document.getElementById('EFFECTIF_fcfa').value) || 0 : 0
+        EFFECTIF_anneescolaire: annee,
+        EFFECTIF_maternelle: hasEcole ? parseInt(document.getElementById('EFFECTIF_maternelle').value) || 0 : 0,
+        EFFECTIF_elementaire: hasEcole ? parseInt(document.getElementById('EFFECTIF_elementaire').value) || 0 : 0,
+        EFFECTIF_college: hasCollege ? parseInt(document.getElementById('EFFECTIF_college').value) || 0 : 0,
+        "EFFECTIF_lyceegeneral et technologique": hasLgt ? parseInt(document.getElementById('EFFECTIF_lyceegeneral et technologique').value) || 0 : 0,
+        EFFECTIF_lyceeprofessionnel: hasLp ? parseInt(document.getElementById('EFFECTIF_lyceeprofessionnel').value) || 0 : 0,
+        EFFECTIF_btsprepa: hasBtsPrepa ? parseInt(document.getElementById('EFFECTIF_btsprepa').value) || 0 : 0,
+        EFFECTIF_fcfa: hasFcfa ? parseInt(document.getElementById('EFFECTIF_fcfa').value) || 0 : 0
       };
 
-      // Construction du tableau de relecture avec les libellés conviviaux
-      let htmlReview = `<table class="review-table"><tr><th>Indicateur / Niveau</th><th>Effectif</th></tr>`;
-      for (const [key, val] of Object.entries(formDataCache)) {
-        if (key === 'EFFECTIF_etab') continue; // Masque l'ID technique
-        const label = labelsDict[key] || key;
-        htmlReview += `<tr><td><b>${label}</b></td><td>${val}</td></tr>`;
-      }
+      divisionDataCache = {
+        DIV_etab: etabId,
+        DIV_anneescolaire: annee,
+        DIV_maternelle: hasEcole ? parseInt(document.getElementById('DIV_maternelle').value) || 0 : 0,
+        DIV_elementaire: hasEcole ? parseInt(document.getElementById('DIV_elementaire').value) || 0 : 0,
+        DIV_college: hasCollege ? parseInt(document.getElementById('DIV_college').value) || 0 : 0,
+        DIV_lgt: hasLgt ? parseInt(document.getElementById('DIV_lgt').value) || 0 : 0,
+        DIV_lp: hasLp ? parseInt(document.getElementById('DIV_lp').value) || 0 : 0,
+        DIV_btsprepa: hasBtsPrepa ? parseInt(document.getElementById('DIV_btsprepa').value) || 0 : 0
+      };
+
+      const rows = [
+        { label: "Classe maternelle", eff: effectifDataCache.EFFECTIF_maternelle, div: divisionDataCache.DIV_maternelle },
+        { label: "Classe élémentaire", eff: effectifDataCache.EFFECTIF_elementaire, div: divisionDataCache.DIV_elementaire },
+        { label: "Collège", eff: effectifDataCache.EFFECTIF_college, div: divisionDataCache.DIV_college },
+        { label: "Lycée général et technologique", eff: effectifDataCache["EFFECTIF_lyceegeneral et technologique"], div: divisionDataCache.DIV_lgt },
+        { label: "Lycée professionnel", eff: effectifDataCache.EFFECTIF_lyceeprofessionnel, div: divisionDataCache.DIV_lp },
+        { label: "BTS ou prépa (voie scolaire)", eff: effectifDataCache.EFFECTIF_btsprepa, div: divisionDataCache.DIV_btsprepa },
+        { label: "CFA, UFA ou CFC (apprentissage / formation continue)", eff: effectifDataCache.EFFECTIF_fcfa, div: "—" }
+      ];
+
+      let htmlReview = `<p><strong>Année scolaire :</strong> ${annee}</p>`;
+      htmlReview += `<table class="review-table">
+        <tr>
+          <th>Niveau / Filière</th>
+          <th style="text-align:right;">Effectif élèves</th>
+          <th style="text-align:right;">Nombre de divisions</th>
+        </tr>`;
+      
+      rows.forEach(r => {
+        htmlReview += `<tr>
+          <td><b>${r.label}</b></td>
+          <td class="num">${r.eff}</td>
+          <td class="num">${r.div}</td>
+        </tr>`;
+      });
       htmlReview += `</table>`;
 
       document.getElementById('review-content').innerHTML = htmlReview;
@@ -347,31 +437,41 @@
       btn.innerText = 'Enregistrement en cours...';
       const feedback = document.getElementById('feedback');
 
-      // 1. Suppression de l'ancienne saisie dans T_EFFECTIF uniquement au moment de la validation finale
-      const { error: errDelete } = await supabaseClient
-        .from('T_EFFECTIF')
-        .delete()
-        .eq('EFFECTIF_etab', etabId)
-        .eq('EFFECTIF_anneescolaire', exerciceParam);
+      // 1. Nettoyage des anciennes saisies dans T_EFFECTIF et T_DIVISION
+      const [delEffRes, delDivRes] = await Promise.all([
+        supabaseClient
+          .from('T_EFFECTIF')
+          .delete()
+          .eq('EFFECTIF_etab', etabId)
+          .eq('EFFECTIF_anneescolaire', exerciceParam),
+        supabaseClient
+          .from('T_DIVISION')
+          .delete()
+          .eq('DIV_etab', etabId)
+          .eq('DIV_anneescolaire', exerciceParam)
+      ]);
 
-      if (errDelete) {
+      if (delEffRes.error || delDivRes.error) {
+        const errMsg = (delEffRes.error?.message || '') + ' ' + (delDivRes.error?.message || '');
         feedback.style.display = 'block';
         feedback.className = 'message error-msg';
-        feedback.innerText = 'Erreur lors du nettoyage de l’ancienne saisie : ' + errDelete.message;
+        feedback.innerText = 'Erreur lors du nettoyage de l’ancienne saisie : ' + errMsg.trim();
         btn.disabled = false;
         btn.innerText = 'Confirmer et enregistrer';
         return;
       }
 
-      // 2. Insertion de la nouvelle saisie fraîchement validée
-      const { error: errInsert } = await supabaseClient
-        .from('T_EFFECTIF')
-        .insert([formDataCache]);
+      // 2. Insertion des nouvelles données dans T_EFFECTIF et T_DIVISION
+      const [insEffRes, insDivRes] = await Promise.all([
+        supabaseClient.from('T_EFFECTIF').insert([effectifDataCache]),
+        supabaseClient.from('T_DIVISION').insert([divisionDataCache])
+      ]);
 
-      if (errInsert) {
+      if (insEffRes.error || insDivRes.error) {
+        const errMsg = (insEffRes.error?.message || '') + ' ' + (insDivRes.error?.message || '');
         feedback.style.display = 'block';
         feedback.className = 'message error-msg';
-        feedback.innerText = 'Erreur lors de l’enregistrement : ' + errInsert.message;
+        feedback.innerText = 'Erreur lors de l’enregistrement : ' + errMsg.trim();
         btn.disabled = false;
         btn.innerText = 'Confirmer et enregistrer';
         return;
@@ -379,7 +479,9 @@
 
       feedback.style.display = 'block';
       feedback.className = 'message success-msg';
-      feedback.innerText = 'Vos effectifs élèves ont été validés et enregistrés avec succès dans la base. Merci !';
+      feedback.innerText = 'Vos effectifs élèves et le nombre de divisions ont été validés et enregistrés avec succès dans la base. Merci !';
       document.getElementById('review-container').style.display = 'none';
     }
   </script>
+</body>
+</html>
