@@ -185,7 +185,7 @@ async function requestPasswordReset() {
     if (!email) return alert("Veuillez d'abord saisir votre adresse email.");
     if (!confirm(`Envoyer un lien de réinitialisation à : ${email} ?`)) return;
     const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
-    alert(error ? "Erreur : " + error.message : `Un lien de réinitialisation a été envoyé à ${email}.`);
+    alert(error ? "Erreur : " + error.message : `Un lien de réinitialisation a été envoyé par supabase (gestionnaire des mots de passe) à ${email}.`);
 }
 
 function applyRoleMenuPermissions(rawRole) {
