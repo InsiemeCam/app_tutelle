@@ -1,5 +1,5 @@
 // =========================================================================
-// 3. INITIALISATION & AUTHENTIFICATION (SÉCURISÉE + PERSISTANCE)
+// 3. INITIALISATION & AUTHENTIFICATION (SÉCURISÉE + PERSISTANCE + MFA CIBLÉ)
 // =========================================================================
 window.addEventListener('DOMContentLoaded', async () => {
     const isRecovery = window.location.hash?.includes('type=recovery');
@@ -13,14 +13,14 @@ window.addEventListener('DOMContentLoaded', async () => {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
         const { data, error } = await supabaseClient.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
         if (!error && data?.user && !isRecovery) {
-            await initSessionUI(data.user);
+            await verifierEtInitialiserSession(data.user);
             return;
         }
     }
 
     const { data: { session } } = await supabaseClient.auth.getSession();
     if (session?.user && !isRecovery) {
-        await initSessionUI(session.user);
+        await verifierEtInitialiserSession(session.user);
     } else if (!session?.user) {
         $('user-session-info').classList.add('hidden');
         showView('view-login');
@@ -34,12 +34,14 @@ supabaseClient.auth.onAuthStateChange(async (event, session) => {
     }
     if (event === 'SIGNED_OUT') {
         appState.userId = null;
+        appState.pendingMfaFactorId = null;
         $('user-session-info').classList.add('hidden');
+        toggleModal('modal-mfa', false);
         showView('view-login');
     } else if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.user) {
         const isRecovering = !$('modal-reset-password').classList.contains('hidden');
         if (!appState.pendingMfaFactorId && !isRecovering && appState.userId !== session.user.id) {
-            await initSessionUI(session.user);
+            await verifierEtInitialiserSession(session.user);
         }
     }
 });
@@ -61,7 +63,9 @@ async function validerNouveauMotDePasse(event) {
     window.history.replaceState({}, document.title, window.location.pathname);
 
     const { data: { session } } = await supabaseClient.auth.getSession();
-    if (session?.user && appState.userId !== session.user.id) await initSessionUI(session.user);
+    if (session?.user && appState.userId !== session.user.id) {
+        await verifierEtInitialiserSession(session.user);
+    }
 }
 
 const MAX_LOGIN_ATTEMPTS = 3;
@@ -118,6 +122,86 @@ function checkAndApplyLoginLockout() {
 
 checkAndApplyLoginLockout();
 
+// =========================================================================
+// GESTION DU FLUX MFA (ENRÔLEMENT QR CODE + VÉRIFICATION CODE 6 CHIFFRES)
+// =========================================================================
+function setMfaFeedback(msg = '') {
+    const el = $('mfa-error');
+    if (!el) return;
+    el.innerText = msg;
+    el.classList.toggle('hidden', !msg);
+}
+
+async function verifierEtInitialiserSession(user) {
+    // 1. Vérifie si le MFA est activé pour cet utilisateur (via app_metadata ou user_metadata)
+    const isMfaRequired = (val) => val === true || String(val).toLowerCase() === 'true';
+    const mfaRequired = isMfaRequired(user.app_metadata?.mfa_required) || isMfaRequired(user.user_metadata?.mfa_required);
+
+    // Si l'utilisateur n'a pas mfa_required: true, on ouvre directement l'application
+    if (!mfaRequired) {
+        appState.pendingMfaFactorId = null;
+        toggleModal('modal-mfa', false);
+        await initSessionUI(user);
+        return;
+    }
+
+    // 2. Contrôle du niveau d'assurance (aal2)
+    const { data: aalData, error: aalError } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aalError) {
+        alert("Erreur de vérification MFA : " + aalError.message);
+        return;
+    }
+
+    if (aalData.currentLevel === 'aal2') {
+        appState.pendingMfaFactorId = null;
+        toggleModal('modal-mfa', false);
+        await initSessionUI(user);
+        return;
+    }
+
+    // 3. Recherche dans factorsData.all (inclut les facteurs vérifiés ET non vérifiés)
+    const { data: factorsData } = await supabaseClient.auth.mfa.listFactors();
+    const allFactors = factorsData?.all || factorsData?.totp || [];
+    const verifiedFactor = allFactors.find(f => f.factor_type === 'totp' && f.status === 'verified');
+
+    setMfaFeedback('');
+    $('mfa-code-input').value = '';
+
+    // Cas A : L'utilisateur a déjà un MFA actif -> demande du code à 6 chiffres
+    if (verifiedFactor) {
+        appState.pendingMfaFactorId = verifiedFactor.id;
+        $('mfa-enroll-section').classList.add('hidden');
+        $('mfa-instruction').innerText = "Saisissez le code à 6 chiffres généré par votre application Authenticator.";
+        toggleModal('modal-mfa', true);
+        setTimeout(() => $('mfa-code-input').focus(), 100);
+        return;
+    }
+
+    // Cas B : Nettoyage des anciens facteurs non vérifiés puis enrôlement avec un nom unique
+    const unverifiedFactors = allFactors.filter(f => f.status !== 'verified');
+    for (const oldFactor of unverifiedFactors) {
+        await supabaseClient.auth.mfa.unenroll({ factorId: oldFactor.id });
+    }
+
+    const { data: enrollData, error: enrollError } = await supabaseClient.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: `Tutelle Méricienne (${Date.now()})`
+    });
+
+    if (enrollError) {
+        alert("Impossible d'initialiser la double authentification : " + enrollError.message);
+        return;
+    }
+
+    appState.pendingMfaFactorId = enrollData.id;
+    $('mfa-qr-img').src = enrollData.totp.qr_code;
+    $('mfa-secret-code').innerText = enrollData.totp.secret;
+    $('mfa-enroll-section').classList.remove('hidden');
+    $('mfa-instruction').innerText = "Après avoir scanné le QR Code, saisissez le code à 6 chiffres affiché :";
+    toggleModal('modal-mfa', true);
+    setTimeout(() => $('mfa-code-input').focus(), 100);
+}
+
 async function handleLogin(e) {
     if (e) e.preventDefault();
     if (checkAndApplyLoginLockout()) return;
@@ -149,30 +233,67 @@ async function handleLogin(e) {
         resetLoginSecurityState();
         setLoginButtonLocked(false);
 
-        const { data: factors } = await supabaseClient.auth.mfa.listFactors();
-        const totpFactor = factors?.totp?.find(f => f.status === 'verified');
-        if (totpFactor) {
-            appState.pendingMfaFactorId = totpFactor.id;
-            $('mfa-code-input').value = '';
-            toggleModal('modal-mfa', true);
-            return;
+        if (data?.user) {
+            await verifierEtInitialiserSession(data.user);
         }
-        if (data?.user) await initSessionUI(data.user);
     } catch {
         setLoginButtonLocked(false);
         setLoginFeedback("⚠️ Erreur de communication avec le serveur d'authentification.", true);
     }
 }
 
-async function verifyMfaCode() {
+async function verifyMfaCode(e) {
+    if (e) e.preventDefault();
     const code = $('mfa-code-input').value.trim();
-    if (code.length !== 6) return alert("Veuillez saisir un code à 6 chiffres.");
-    const { data: challenge } = await supabaseClient.auth.mfa.challenge({ factorId: appState.pendingMfaFactorId });
-    const { data, error } = await supabaseClient.auth.mfa.verify({ factorId: appState.pendingMfaFactorId, challengeId: challenge.id, code });
-    if (error) return alert("Code invalide : " + error.message);
+    setMfaFeedback('');
+
+    if (!/^\d{6}$/.test(code)) {
+        setMfaFeedback("Veuillez saisir un code valide à 6 chiffres.");
+        return;
+    }
+
+    const btn = $('btn-verify-mfa');
+    if (btn) { btn.disabled = true; btn.innerText = "Vérification..."; }
+
+    try {
+        const { data: challenge, error: chalError } = await supabaseClient.auth.mfa.challenge({
+            factorId: appState.pendingMfaFactorId
+        });
+        if (chalError) {
+            setMfaFeedback("Erreur challenge : " + chalError.message);
+            return;
+        }
+
+        const { data, error } = await supabaseClient.auth.mfa.verify({
+            factorId: appState.pendingMfaFactorId,
+            challengeId: challenge.id,
+            code
+        });
+
+        if (error) {
+            setMfaFeedback("Code invalide ou expiré. Réessayez.");
+            $('mfa-code-input').value = '';
+            $('mfa-code-input').focus();
+            return;
+        }
+
+        appState.pendingMfaFactorId = null;
+        $('mfa-code-input').value = '';
+        toggleModal('modal-mfa', false);
+
+        const user = data?.user || (await supabaseClient.auth.getUser()).data?.user;
+        if (user) await initSessionUI(user);
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "Valider"; }
+    }
+}
+
+async function annulerMfa() {
     appState.pendingMfaFactorId = null;
+    $('mfa-code-input').value = '';
+    setMfaFeedback('');
     toggleModal('modal-mfa', false);
-    if (data?.user) await initSessionUI(data.user);
+    await logout();
 }
 
 function togglePasswordVisibility(inputId) {
@@ -243,6 +364,7 @@ async function initSessionUI(user) {
 async function logout() {
     await supabaseClient.auth.signOut();
     appState.userId = null;
+    appState.pendingMfaFactorId = null;
     appState.role = '';
     applyRoleMenuPermissions('CONSULTATION');
     $('login-password').value = '';
