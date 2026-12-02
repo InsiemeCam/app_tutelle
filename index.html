@@ -526,6 +526,11 @@
             <div class="flex justify-between">
                 <button type="button" onclick="showView('view-submenu-editions')" class="bg-slate-300 text-slate-700 px-4 py-2 rounded-lg">Retour</button>
                 <button type="button" id="btn-generate-fiche-recap" onclick="generateFicheRecapEtablissementPDF()" class="bg-red-900 text-white px-6 py-2 rounded-lg hover:bg-red-800 font-medium">📄 Générer la fiche PDF (Recto/Verso)</button>
+                <button id="btn-mail-fiche-recap"
+        onclick="envoyerFicheRecapParMail()"
+        class="bg-slate-800 hover:bg-slate-900 text-white font-semibold px-4 py-2 rounded-lg shadow transition">
+    ✉️ Envoyer par mail (CE & Pdt OGEC)
+</button>
             </div>
         </div>
 
