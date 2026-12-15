@@ -320,8 +320,8 @@ async function exportCarteEtablissementsPDF() {
     try {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-        const pageW = doc.internal.pageSize.getWidth();
-        const pageH = doc.internal.pageSize.getHeight();
+        const pageW = doc.internal.pageSize.getWidth();   // 297 mm
+        const pageH = doc.internal.pageSize.getHeight();  // 210 mm
         const dateStr = new Date().toLocaleDateString('fr-FR');
 
         // --- EN-TÊTE PAGE 1 ---
@@ -335,9 +335,9 @@ async function exportCarteEtablissementsPDF() {
         doc.setFont('helvetica', 'normal');
         doc.text(`Édité le ${dateStr}`, pageW - 12, 11.5, { align: 'right' });
 
-        // --- RENDU HAUTE RÉSOLUTION DE LA CARTE SANS ROUTES ---
-        const canvasW = 1400;
-        const canvasH = 860;
+        // --- RENDU HAUTE RÉSOLUTION DU FOND DE CARTE (FRANCE, BELGIQUE & NORD ESPAGNE) ---
+        const canvasW = 1680;
+        const canvasH = 1760;
         const canvas = document.createElement('canvas');
         canvas.width = canvasW;
         canvas.height = canvasH;
@@ -346,15 +346,16 @@ async function exportCarteEtablissementsPDF() {
         ctx.fillStyle = '#e8eef5';
         ctx.fillRect(0, 0, canvasW, canvasH);
 
-        const zoom = 6;
+        const zoom = 7;
         const lon2tile = (lon, z) => ((lon + 180) / 360) * Math.pow(2, z);
         const lat2tile = (lat, z) => {
             const rad = (lat * Math.PI) / 180;
             return ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * Math.pow(2, z);
         };
 
-        const centerLat = 46.8;
-        const centerLon = 2.4;
+        // Cadrage centré sur la France (de la Belgique au nord de l'Espagne, et de la Bretagne aux Alpes)
+        const centerLat = 46.85;
+        const centerLon = 2.15;
         const centerTileX = lon2tile(centerLon, zoom);
         const centerTileY = lat2tile(centerLat, zoom);
         const tileSize = 256;
@@ -383,7 +384,7 @@ async function exportCarteEtablissementsPDF() {
         }
         await Promise.all(tilePromises);
 
-        // 1. Préparer les points visibles et dédoublonner les villes identiques proches
+        // 1. Calculer les points sur le canvas et dédoublonner les villes identiques proches
         const points = [];
         const uniqueCities = [];
 
@@ -402,98 +403,148 @@ async function exportCarteEtablissementsPDF() {
             }
         });
 
-        // 2. Dessiner d'abord tous les marqueurs (points bordeaux)
+        // 2. Dessiner uniquement les marqueurs bordeaux sur le canvas de la carte
         points.forEach(({ px, py }) => {
             ctx.beginPath();
-            ctx.arc(px, py, 8, 0, 2 * Math.PI);
+            ctx.arc(px, py, 9, 0, 2 * Math.PI);
             ctx.fillStyle = '#7f1d1d';
             ctx.fill();
-            ctx.lineWidth = 2.5;
+            ctx.lineWidth = 3;
             ctx.strokeStyle = '#ffffff';
             ctx.stroke();
         });
 
-        // 3. Placer les étiquettes des villes SANS chevauchement (8 directions + rayons croissants)
-        ctx.font = 'bold 12px Helvetica, Arial, sans-serif';
-        const occupiedRects = points.map(p => ({ x: p.px - 9, y: p.py - 9, w: 18, h: 18 }));
+        // 3. Positionner la carte au centre de la page A4 paysage (laissant de larges marges à gauche et à droite)
+        const mapTop = 22;
+        const mapH = pageH - 28; // 182 mm
+        const mapW = (canvasW * mapH) / canvasH; // ~159.25 mm
+        const mapX = (pageW - mapW) / 2; // ~68.87 mm de marge à gauche et à droite
 
-        const rectsOverlap = (a, b, margin = 3) => !(
-            a.x + a.w + margin < b.x ||
-            b.x + b.w + margin < a.x ||
-            a.y + a.h + margin < b.y ||
-            b.y + b.h + margin < a.y
-        );
+        const imgData = canvas.toDataURL('image/png');
+        doc.addImage(imgData, 'PNG', mapX, mapTop, mapW, mapH);
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.35);
+        doc.rect(mapX, mapTop, mapW, mapH);
 
-        uniqueCities.sort((a, b) => a.py - b.py);
+      // 4. Répartir les villes à l'EXTÉRIEUR de la carte : diagonale sans croisement sur la carte, puis horizontal hors de la carte
+        const mappedCities = uniqueCities.map(c => ({
+            ville: c.ville,
+            mx: mapX + (c.px / canvasW) * mapW,
+            my: mapTop + (c.py / canvasH) * mapH
+        }));
 
-        uniqueCities.forEach(({ px, py, ville }) => {
-            const textW = ctx.measureText(ville).width;
-            const boxW = textW + 8;
-            const boxH = 16;
+        const midX = mapX + mapW / 2;
+        const leftCities = mappedCities.filter(c => c.mx < midX).sort((a, b) => a.my - b.my);
+        const rightCities = mappedCities.filter(c => c.mx >= midX).sort((a, b) => a.my - b.my);
 
-            const radii = [12, 24, 38, 54, 72];
-            let chosenRect = null;
-            let usedRadius = 12;
+        // Vérifie si deux segments [AB] et [CD] se croisent
+        const segmentsIntersect = (ax, ay, bx, by, cx, cy, dx, dy) => {
+            const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+                (p3y - p1y) * (p2x - p1x) > (p2y - p1y) * (p3x - p1x);
+            return (ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy)) &&
+                   (ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy));
+        };
 
-            searchLoop:
-            for (const r of radii) {
-                const candidates = [
-                    { x: px + r, y: py - boxH / 2 },
-                    { x: px - r - boxW, y: py - boxH / 2 },
-                    { x: px - boxW / 2, y: py + r },
-                    { x: px - boxW / 2, y: py - r - boxH },
-                    { x: px + r * 0.75, y: py + r * 0.75 },
-                    { x: px + r * 0.75, y: py - r * 0.75 - boxH },
-                    { x: px - r * 0.75 - boxW, y: py + r * 0.75 },
-                    { x: px - r * 0.75 - boxW, y: py - r * 0.75 - boxH }
-                ];
+        const computeNonCrossingLabelsY = (items, borderX, minY, maxY) => {
+            if (!items.length) return [];
+            const availH = maxY - minY;
+            const spacing = Math.min(6.4, availH / items.length);
 
-                for (const cand of candidates) {
-                    const rect = { x: cand.x, y: cand.y, w: boxW, h: boxH };
-                    const insideCanvas = rect.x >= 6 && rect.y >= 6 && (rect.x + rect.w) <= canvasW - 6 && (rect.y + rect.h) <= canvasH - 6;
-                    if (insideCanvas && !occupiedRects.some(occ => rectsOverlap(rect, occ))) {
-                        chosenRect = rect;
-                        usedRadius = r;
-                        break searchLoop;
+            // Ordre initial par Y croissant
+            const ordered = [...items];
+
+            // Décroisement 2-opt : permute les paires dont les diagonales vers (borderX, ly) se croisent
+            let changed = true;
+            let guard = 0;
+            while (changed && guard < 200) {
+                changed = false;
+                guard++;
+                // Calcul des Y provisoires selon l'ordre courant
+                const ysTemp = ordered.map(it => Math.max(minY, Math.min(maxY, it.my)));
+                for (let i = 1; i < ysTemp.length; i++) {
+                    if (ysTemp[i] < ysTemp[i - 1] + spacing) ysTemp[i] = ysTemp[i - 1] + spacing;
+                }
+                if (ysTemp[ysTemp.length - 1] > maxY) {
+                    ysTemp[ysTemp.length - 1] = maxY;
+                    for (let i = ysTemp.length - 2; i >= 0; i--) {
+                        if (ysTemp[i] > ysTemp[i + 1] - spacing) ysTemp[i] = Math.max(minY, ysTemp[i + 1] - spacing);
+                    }
+                }
+
+                for (let i = 0; i < ordered.length - 1; i++) {
+                    for (let j = i + 1; j < ordered.length; j++) {
+                        if (segmentsIntersect(
+                            ordered[i].mx, ordered[i].my, borderX, ysTemp[i],
+                            ordered[j].mx, ordered[j].my, borderX, ysTemp[j]
+                        )) {
+                            const tmp = ordered[i];
+                            ordered[i] = ordered[j];
+                            ordered[j] = tmp;
+                            changed = true;
+                        }
                     }
                 }
             }
 
-            if (!chosenRect) {
-                chosenRect = { x: Math.min(canvasW - boxW - 6, px + 12), y: Math.max(6, py - boxH / 2), w: boxW, h: boxH };
-                usedRadius = 12;
+            // Calcul final des ordonnées Y sans chevauchement pour l'ordre décroisé
+            const finalYs = ordered.map(it => Math.max(minY, Math.min(maxY, it.my)));
+            for (let i = 1; i < finalYs.length; i++) {
+                if (finalYs[i] < finalYs[i - 1] + spacing) {
+                    finalYs[i] = finalYs[i - 1] + spacing;
+                }
+            }
+            if (finalYs[finalYs.length - 1] > maxY) {
+                finalYs[finalYs.length - 1] = maxY;
+                for (let i = finalYs.length - 2; i >= 0; i--) {
+                    if (finalYs[i] > finalYs[i + 1] - spacing) {
+                        finalYs[i] = Math.max(minY, finalYs[i + 1] - spacing);
+                    }
+                }
             }
 
-            occupiedRects.push(chosenRect);
+            return ordered.map((city, idx) => ({ city, ly: finalYs[idx] }));
+        };
 
-            if (usedRadius > 14) {
-                const targetX = Math.max(chosenRect.x, Math.min(px, chosenRect.x + chosenRect.w));
-                const targetY = Math.max(chosenRect.y, Math.min(py, chosenRect.y + chosenRect.h));
-                ctx.beginPath();
-                ctx.moveTo(px, py);
-                ctx.lineTo(targetX, targetY);
-                ctx.strokeStyle = '#64748b';
-                ctx.lineWidth = 1.2;
-                ctx.stroke();
-            }
+        const labelMinY = mapTop + 4;
+        const labelMaxY = mapTop + mapH - 3;
+        const leftBorderX = mapX;
+        const rightBorderX = mapX + mapW;
 
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-            ctx.fillRect(chosenRect.x, chosenRect.y, chosenRect.w, chosenRect.h);
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(chosenRect.x, chosenRect.y, chosenRect.w, chosenRect.h);
+        const leftLayout = computeNonCrossingLabelsY(leftCities, leftBorderX, labelMinY, labelMaxY);
+        const rightLayout = computeNonCrossingLabelsY(rightCities, rightBorderX, labelMinY, labelMaxY);
 
-            ctx.fillStyle = '#0f172a';
-            ctx.fillText(ville, chosenRect.x + 4, chosenRect.y + 12);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.8);
+
+        // Colonne GAUCHE : diagonale du point au bord gauche de la carte, puis horizontal vers le nom
+        const leftTextX = mapX - 8;
+        leftLayout.forEach(({ city, ly }) => {
+            doc.setDrawColor(127, 29, 29);
+            doc.setLineWidth(0.28);
+            doc.line(city.mx, city.my, leftBorderX, ly);         // 1. Diagonale sur la carte
+            doc.line(leftBorderX, ly, leftTextX + 1.2, ly);      // 2. Horizontal pur hors de la carte
+
+            doc.setFillColor(127, 29, 29);
+            doc.circle(leftTextX + 1.2, ly, 0.55, 'F');
+
+            doc.setTextColor(15, 23, 42);
+            doc.text(city.ville, leftTextX, ly + 0.9, { align: 'right' });
         });
 
-        const imgData = canvas.toDataURL('image/png');
-        const imgW = pageW - 24;
-        const imgH = Math.min(pageH - 28, (canvasH * imgW) / canvasW);
-        const imgX = (pageW - imgW) / 2;
-        doc.addImage(imgData, 'PNG', imgX, 22, imgW, imgH);
-        doc.setDrawColor(203, 213, 225);
-        doc.rect(imgX, 22, imgW, imgH);
+        // Colonne DROITE : diagonale du point au bord droit de la carte, puis horizontal vers le nom
+        const rightTextX = mapX + mapW + 8;
+        rightLayout.forEach(({ city, ly }) => {
+            doc.setDrawColor(127, 29, 29);
+            doc.setLineWidth(0.28);
+            doc.line(city.mx, city.my, rightBorderX, ly);        // 1. Diagonale sur la carte
+            doc.line(rightBorderX, ly, rightTextX - 1.2, ly);    // 2. Horizontal pur hors de la carte
+
+            doc.setFillColor(127, 29, 29);
+            doc.circle(rightTextX - 1.2, ly, 0.55, 'F');
+
+            doc.setTextColor(15, 23, 42);
+            doc.text(city.ville, rightTextX, ly + 0.9, { align: 'left' });
+        });
 
         // --- PAGE 2+ : RÉPERTOIRE DÉTAILLÉ DES ÉTABLISSEMENTS ET UP ---
         doc.addPage();
