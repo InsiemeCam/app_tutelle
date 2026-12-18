@@ -13,17 +13,57 @@ async function openCampagneForm(type) {
         .map(a => `<option value="${a}" ${a === exerciceEnCours ? 'selected' : ''}>${a}</option>`)
         .join('');
 
-    const [{ data: chefs }, { data: etabs }] = await Promise.all([
-        supabaseClient.from('T_PERSONNES').select('PERS_id, PERS_Civilite, PERS_NOM, PERS_Prenom, PERS_courriel1, PERS_etab').eq('PERS_Type', "CHEF D'ETABLISSEMENT").order('PERS_NOM'),
-        supabaseClient.from('T_ETABLISSEMENT').select('ETAB_id, ETAB_nom, ETAB_ville')
+    const [{ data: chefs }, { data: etabs }, { data: ups }] = await Promise.all([
+        supabaseClient.from('T_PERSONNES')
+            .select('PERS_id, PERS_Civilite, PERS_NOM, PERS_Prenom, PERS_courriel1, PERS_etab')
+            .eq('PERS_Type', "CHEF D'ETABLISSEMENT")
+            .order('PERS_NOM'),
+        supabaseClient.from('T_ETABLISSEMENT').select('ETAB_id, ETAB_nom, ETAB_ville'),
+        supabaseClient.from('T_UNITE_PEDAGOGIQUE').select('UP_etablissement, UP_chefetablissement')
     ]);
 
-    const etabMap = Object.fromEntries((etabs || []).map(e => [e.ETAB_id, e]));
-    appState.chefsCampagne = (chefs || []).filter(c => c.PERS_courriel1 && c.PERS_etab).map(c => ({
-        ...c,
-        etabNom: etabMap[c.PERS_etab]?.ETAB_nom || 'Établissement',
-        etabVille: etabMap[c.PERS_etab]?.ETAB_ville || ''
-    }));
+    const etabMap = Object.fromEntries((etabs || []).map(e => [String(e.ETAB_id).trim(), e]));
+    const campagneList = [];
+    const dejaAjoutes = new Set(); // Clé unique "PERS_id|ETAB_id" pour éviter les doublons
+
+    (chefs || []).forEach(c => {
+        if (!c.PERS_courriel1) return;
+        const pid = String(c.PERS_id).trim();
+
+        // 1. Récupérer TOUS les établissements dirigés via T_UNITE_PEDAGOGIQUE
+        const etabIds = new Set(
+            (ups || [])
+                .filter(u => String(u.UP_chefetablissement || '').trim() === pid && u.UP_etablissement)
+                .map(u => String(u.UP_etablissement).trim())
+        );
+
+        // 2. Fallback sur PERS_etab si aucun rattachement trouvé dans T_UNITE_PEDAGOGIQUE
+        if (etabIds.size === 0 && c.PERS_etab) {
+            etabIds.add(String(c.PERS_etab).trim());
+        }
+
+        // 3. Créer une entrée d'enquête par couple (chef, établissement)
+        etabIds.forEach(etabId => {
+            const cle = `${pid}|${etabId}`;
+            if (dejaAjoutes.has(cle) || !etabMap[etabId]) return;
+            dejaAjoutes.add(cle);
+
+            campagneList.push({
+                ...c,
+                PERS_etab: etabId, // Utilisé ensuite par buildCampagneMessage() pour le lien personnalisé
+                etabNom: etabMap[etabId].ETAB_nom || 'Établissement',
+                etabVille: etabMap[etabId].ETAB_ville || ''
+            });
+        });
+    });
+
+    // Tri par nom du chef puis par ville
+    campagneList.sort((a, b) =>
+        (a.PERS_NOM || '').localeCompare(b.PERS_NOM || '') ||
+        (a.etabVille || '').localeCompare(b.etabVille || '')
+    );
+
+    appState.chefsCampagne = campagneList;
 
     $('lbl-nb-total').innerText = appState.chefsCampagne.length;
     $('container-chefs-list').innerHTML = appState.chefsCampagne.map((c, idx) => `
@@ -79,8 +119,13 @@ async function executerEnvoiCampagne(mode) {
     let okCount = 0;
     for (const chef of selected) {
         const text = buildCampagneMessage(chef, annee);
-        const { error } = await supabaseClient.functions.invoke('send-email', {
-            body: { to: chef.PERS_courriel1, subject: `Tutelle Méricienne — ${cfg.titre} (${annee})`, text, html: text.replace(/\n/g, '<br>') }
+        const { error } = await supabaseClient.functions.invoke('send-emails', {
+            body: {
+                destinataires: [chef.PERS_courriel1],
+                sujet: `Tutelle Méricienne — ${cfg.titre} (${annee})`,
+                texte: text,
+                html: text.replace(/\n/g, '<br>')
+            }
         });
         if (!error) okCount++;
         await sleep(500);
@@ -464,8 +509,14 @@ async function executerCourrielCollectif(mode) {
 
     let okCount = 0;
     for (const p of selected) {
-        const { error } = await supabaseClient.functions.invoke('send-email', {
-            body: { to: p.PERS_courriel1, subject: objet, html: htmlBody, text: textBody, attachments }
+        const { error } = await supabaseClient.functions.invoke('send-emails', {
+            body: {
+                destinataires: [p.PERS_courriel1],
+                sujet: objet,
+                html: htmlBody,
+                texte: textBody,
+                piecesJointes: attachments
+            }
         });
         if (!error) okCount++;
         await sleep(500);
