@@ -668,15 +668,219 @@ async function buildFicheRecapDoc(etabId, anneeN) {
 
     y2 = drawTable(empHeaders, empRows, empWidths, y2, ['center', 'left', 'right', 'right', 'right']);
 
-    if (y2 < pageH - 36) {
-        y2 = drawSectionTitle("7. Observations & points de vigilance du service de tutelle", y2);
-        const noteH = Math.max(18, pageH - y2 - 14);
-        doc.setFillColor(255, 255, 255);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(margin, y2, contentW, noteH, 1.5, 1.5, 'D');
-        for (let lineY = y2 + 6.5; lineY < y2 + noteH - 2; lineY += 6.5) {
-            doc.setDrawColor(241, 245, 249);
-            doc.line(margin + 3, lineY, margin + contentW - 3, lineY);
+    // =================================================================
+    // 7. GRAPHIQUES D'ÉVOLUTION & ALERTES AUTOMATIQUES (REMPLACE LA ZONE VIDE)
+    // =================================================================
+    const remainingH = pageH - y2 - 13;
+    if (remainingH >= 38) {
+        y2 = drawSectionTitle("7. Tendances visuelles & points de vigilance automatiques", y2);
+
+        const gap = 4;
+        const chartW = (contentW - gap) / 2;
+        const chartH = Math.min(34, Math.max(24, remainingH - 22));
+
+       // --- Helper : mini-histogramme vectoriel (gère les valeurs négatives) ---
+        const drawBarChart = (x, yTop, w, h, title, labels, values, unit, barColor, valueFmt) => {
+            doc.setFillColor(248, 250, 252);
+            doc.setDrawColor(203, 213, 225);
+            doc.roundedRect(x, yTop, w, h, 1.5, 1.5, 'FD');
+
+            doc.setTextColor(127, 29, 29);
+            doc.setFontSize(7.2);
+            doc.setFont('helvetica', 'bold');
+            doc.text(title, x + 3, yTop + 4.5);
+
+            const validVals = values.map(v => (v === null || v === undefined || isNaN(v)) ? 0 : Number(v));
+            const maxPos = Math.max(...validVals, 0);
+            const minNeg = Math.min(...validVals, 0); // 0 ou valeur négative
+            const range = (maxPos - minNeg) || 1;
+
+            const plotTop = yTop + 9.5;
+            const plotBottom = yTop + h - 6.5;
+            const plotH = Math.max(8, plotBottom - plotTop);
+
+            // Position verticale dynamique de l'axe 0
+            const zeroY = plotTop + (maxPos / range) * plotH;
+
+            // Ligne de base (axe 0)
+            doc.setDrawColor(148, 163, 184);
+            doc.setLineWidth(0.25);
+            doc.line(x + 4, zeroY, x + w - 4, zeroY);
+
+            const slotW = (w - 12) / labels.length;
+            const barW = Math.min(14, slotW * 0.58);
+
+            labels.forEach((lbl, i) => {
+                const rawVal = values[i];
+                const isMissing = rawVal === null || rawVal === undefined || isNaN(rawVal);
+                const val = validVals[i];
+                const bx = x + 6 + i * slotW + (slotW - barW) / 2;
+
+                if (!isMissing) {
+                    const barH = Math.max(0.8, (Math.abs(val) / range) * plotH);
+                    const isNeg = val < 0;
+                    const by = isNeg ? zeroY : zeroY - barH;
+
+                    // Couleur rouge si négatif, sinon couleur normale
+                    if (isNeg) {
+                        doc.setFillColor(185, 28, 28);
+                    } else {
+                        doc.setFillColor(barColor[0], barColor[1], barColor[2]);
+                    }
+                    doc.rect(bx, by, barW, barH, 'F');
+
+                    // Valeur au-dessus (si positif) ou en dessous (si négatif)
+                    doc.setTextColor(isNeg ? 153 : 30, isNeg ? 27 : 41, isNeg ? 27 : 59);
+                    doc.setFontSize(6.4);
+                    doc.setFont('helvetica', 'bold');
+                    const vText = valueFmt ? valueFmt(val) : `${fmtSpacedInt(val)}${unit}`;
+                    const textY = isNeg ? by + barH + 2.6 : by - 1.1;
+                    doc.text(vText, bx + barW / 2, textY, { align: 'center' });
+                } else {
+                    doc.setTextColor(100, 116, 139);
+                    doc.setFontSize(6.4);
+                    doc.setFont('helvetica', 'normal');
+                    doc.text('-', bx + barW / 2, zeroY - 1.2, { align: 'center' });
+                }
+
+                // Étiquette année (toujours en bas du cadre)
+                doc.setTextColor(71, 85, 105);
+                doc.setFontSize(6.2);
+                doc.setFont('helvetica', 'normal');
+                doc.text(lbl, bx + barW / 2, yTop + h - 2.2, { align: 'center' });
+            });
+        };
+
+        // Graphique gauche : Effectifs élèves (3 ans)
+        const effVals = effDivByAnnee.map(d => d.totEleves || 0);
+        const effEvol = (effVals[0] > 0 && effVals[2] > 0)
+            ? ` (${((effVals[2] - effVals[0]) / effVals[0] * 100 >= 0 ? '+' : '')}${((effVals[2] - effVals[0]) / effVals[0] * 100).toFixed(1)} %)`
+            : '';
+        drawBarChart(
+            margin, y2, chartW, chartH,
+            `Évolution des effectifs élèves${effEvol}`,
+            annees, effVals, '', [127, 29, 29],
+            v => fmtSpacedInt(v)
+        );
+
+        // Graphique droit : FDR en jours (3 derniers exercices)
+        const fdrVals = ecoMetrics.map(m => m.fdrJours);
+        drawBarChart(
+            margin + chartW + gap, y2, chartW, chartH,
+            "Fonds de roulement (en jours de charges)",
+            anneesEco, fdrVals, ' j', [30, 64, 175],
+            v => `${fmtSpacedInt(v)} j`
+        );
+
+        y2 += chartH + 3.5;
+
+        // --- Bloc d'alertes & points de vigilance automatiques ---
+        const lastEco = ecoMetrics[2] || {};
+        const alerts = [];
+
+        // 1. FDR en jours
+        if (lastEco.fdrJours !== null && lastEco.fdrJours !== undefined) {
+            if (lastEco.fdrJours < 30) {
+                alerts.push({ level: 'red', label: 'FDR critique', detail: `${fmtSpacedInt(lastEco.fdrJours)} jours (< 30 j)` });
+            } else if (lastEco.fdrJours < 60) {
+                alerts.push({ level: 'orange', label: 'FDR à surveiller', detail: `${fmtSpacedInt(lastEco.fdrJours)} jours (30-60 j)` });
+            } else {
+                alerts.push({ level: 'green', label: 'FDR satisfaisant', detail: `${fmtSpacedInt(lastEco.fdrJours)} jours (>= 60 j)` });
+            }
+        }
+
+        // 2. Poids de la masse salariale (seuil d'alerte à 50 %)
+        if (lastEco.pctMsal !== null && lastEco.pctMsal !== undefined) {
+            if (lastEco.pctMsal > 50) {
+                alerts.push({ level: 'red', label: 'Masse salariale élevée', detail: `${lastEco.pctMsal.toFixed(1)} % (> 50 %)` });
+            } else if (lastEco.pctMsal > 48) {
+                alerts.push({ level: 'orange', label: 'Masse salariale tendue', detail: `${lastEco.pctMsal.toFixed(1)} % (48-50 %)` });
+            } else {
+                alerts.push({ level: 'green', label: 'Masse salariale maîtrisée', detail: `${lastEco.pctMsal.toFixed(1)} % (<= 48 %)` });
+            }
+        }
+
+        // 2 bis. Ratio de CAF / Produits courants (alerte si < 15 %)
+        if (lastEco.pctCaf !== null && lastEco.pctCaf !== undefined) {
+            if (lastEco.pctCaf < 15) {
+                alerts.push({ level: 'red', label: 'Ratio CAF insuffisant', detail: `${lastEco.pctCaf.toFixed(1)} % (< 15 %)` });
+            } else if (lastEco.pctCaf < 20) {
+                alerts.push({ level: 'orange', label: 'Ratio CAF à surveiller', detail: `${lastEco.pctCaf.toFixed(1)} % (15-20 %)` });
+            } else {
+                alerts.push({ level: 'green', label: 'Ratio CAF satisfaisant', detail: `${lastEco.pctCaf.toFixed(1)} % (>= 20 %)` });
+            }
+        }
+
+        // 3. Taux d'impayés familles
+        if (lastEco.pctImp !== null && lastEco.pctImp !== undefined) {
+            if (lastEco.pctImp > 3) {
+                alerts.push({ level: 'red', label: 'Impayés élevés', detail: `${lastEco.pctImp.toFixed(1)} % (> 3 %)` });
+            } else if (lastEco.pctImp > 1.5) {
+                alerts.push({ level: 'orange', label: 'Impayés à suivre', detail: `${lastEco.pctImp.toFixed(1)} % (1,5-3 %)` });
+            } else {
+                alerts.push({ level: 'green', label: 'Impayés faibles', detail: `${lastEco.pctImp.toFixed(1)} % (<= 1,5 %)` });
+            }
+        }
+
+        // 4. Capacité de remboursement (Dette / CAF)
+        if (lastEco.capRemb !== null && lastEco.capRemb !== undefined) {
+            if (lastEco.capRemb > 7) {
+                alerts.push({ level: 'red', label: 'Endettement élevé', detail: `${lastEco.capRemb.toFixed(1)} ans (> 7 ans)` });
+            } else if (lastEco.capRemb > 5) {
+                alerts.push({ level: 'orange', label: 'Endettement modéré', detail: `${lastEco.capRemb.toFixed(1)} ans (5-7 ans)` });
+            } else {
+                alerts.push({ level: 'green', label: 'Capacité de remb. saine', detail: `${lastEco.capRemb.toFixed(1)} ans (<= 5 ans)` });
+            }
+        }
+
+        // 5. Évolution des effectifs (N-2 -> N)
+        if (effVals[0] > 0 && effVals[2] > 0) {
+            const pctEff = ((effVals[2] - effVals[0]) / effVals[0]) * 100;
+            const sign = pctEff >= 0 ? '+' : '';
+            if (pctEff < -5) {
+                alerts.push({ level: 'red', label: 'Baisse marquée effectifs', detail: `${sign}${pctEff.toFixed(1)} % sur 2 ans` });
+            } else if (pctEff < 0) {
+                alerts.push({ level: 'orange', label: 'Léger repli effectifs', detail: `${sign}${pctEff.toFixed(1)} % sur 2 ans` });
+            } else {
+                alerts.push({ level: 'green', label: 'Effectifs en hausse/stables', detail: `${sign}${pctEff.toFixed(1)} % sur 2 ans` });
+            }
+        }
+
+        const badgeColor = lvl => {
+            if (lvl === 'red') return { bg: [254, 226, 226], dot: [185, 28, 28], txt: [127, 29, 29] };
+            if (lvl === 'orange') return { bg: [254, 243, 199], dot: [217, 119, 6], txt: [146, 64, 14] };
+            return { bg: [220, 252, 231], dot: [21, 128, 61], txt: [20, 83, 45] };
+        };
+
+        if (alerts.length > 0 && y2 + 12 < pageH - 12) {
+            const cols = Math.min(alerts.length, 3);
+            const pillGap = 2.5;
+            const pillW = (contentW - pillGap * (cols - 1)) / cols;
+            const pillH = 8.5;
+
+            alerts.forEach((al, idx) => {
+                const col = idx % cols;
+                const row = Math.floor(idx / cols);
+                const px = margin + col * (pillW + pillGap);
+                const py = y2 + row * (pillH + 2);
+                if (py + pillH > pageH - 12) return;
+
+                const c = badgeColor(al.level);
+                doc.setFillColor(c.bg[0], c.bg[1], c.bg[2]);
+                doc.setDrawColor(c.dot[0], c.dot[1], c.dot[2]);
+                doc.roundedRect(px, py, pillW, pillH, 1.2, 1.2, 'FD');
+
+                doc.setFillColor(c.dot[0], c.dot[1], c.dot[2]);
+                doc.circle(px + 3.2, py + pillH / 2, 1.3, 'F');
+
+                doc.setTextColor(c.txt[0], c.txt[1], c.txt[2]);
+                doc.setFontSize(6.6);
+                doc.setFont('helvetica', 'bold');
+                doc.text(al.label, px + 6, py + 3.5);
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(6.3);
+                doc.text(al.detail, px + 6, py + 6.8);
+            });
         }
     }
 
