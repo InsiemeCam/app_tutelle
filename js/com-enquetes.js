@@ -286,8 +286,11 @@ async function chargerFormulaireEditionEnquete() {
 
     $('container-edit-enq-fields').innerHTML = fieldsHtml;
 
-    if (type === 'economique') {
+   if (type === 'economique') {
         renderEditEmprunts();
+        if (typeof injecterBlocControlePlaquette === 'function') {
+            injecterBlocControlePlaquette();
+        }
     }
 
     showView('view-enquete-edit-form');
