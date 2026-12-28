@@ -13,6 +13,7 @@ const CHAMPS_CONTROLE_PLAQUETTE = [
     { col: 'ECO_CAPEMPDU', label: 'Capital d’emprunt restant dû' },
     { col: 'ECO_FDR', label: 'Fonds de roulement (FDR)' },
     { col: 'ECO_TRESO', label: 'Trésorerie en fin d’exercice' },
+    { col: 'ECO-PARTFAM', label: 'Participation des familles },
     { col: 'ECO_FACTFAM', label: 'Facturation totale aux familles' },
     { col: 'ECO_IMPFAM', label: 'Total des impayés familles' }
 ];
