@@ -60,15 +60,26 @@ async function ouvrirFormulaireVt(visite) {
     const anneesFuture = Array.from({ length: 12 }, (_, i) => `${yCur - 2 + i}-${yCur - 1 + i}`);
     $('VT_anneeprochaine').innerHTML = anneesFuture.map(a => `<option value="${a}">${a}</option>`).join('');
 
-    const { data: tutellePers } = await supabaseClient.from('T_PERSONNES').select('PERS_id, PERS_NOM, PERS_Prenom').eq('PERS_Type', 'TUTELLE').order('PERS_NOM');
-    const opts = '<option value="">-- Aucun --</option>' + (tutellePers || []).map(p => `<option value="${p.PERS_id}">${escapeHTML(p.PERS_NOM)} ${escapeHTML(p.PERS_Prenom)}</option>`).join('');
+    const { data: toutesPers } = await supabaseClient
+        .from('T_PERSONNES')
+        .select('PERS_id, PERS_NOM, PERS_Prenom, PERS_Type')
+        .order('PERS_NOM');
+
+    const visiteursPossibles = (toutesPers || []).filter(p => {
+        const type = String(p.PERS_Type || '').trim().toUpperCase();
+        return type !== 'OGEC' && type !== 'APEL';
+    });
+
+    const opts = '<option value="">-- Aucun --</option>' + visiteursPossibles.map(p =>
+        `<option value="${p.PERS_id}">${escapeHTML(p.PERS_NOM)} ${escapeHTML(p.PERS_Prenom)}${p.PERS_Type ? ` (${escapeHTML(p.PERS_Type)})` : ''}</option>`
+    ).join('');
     [1, 2, 3, 4, 5, 6].forEach(i => $(`VT_visiteur${i}`).innerHTML = opts);
 
     if (visite) {
         $('badge-vt-mode').innerText = 'MODIFICATION VISITE DE TUTELLE';
-        $('VT_derniere').value = visite.VT_dernière ? visite.VT_dernière.slice(0, 16) : '';
-        $('VT_debut').value = visite.VT_debut ? visite.VT_debut.slice(0, 16) : '';
-        $('VT_fin').value = visite.VT_fin ? visite.VT_fin.slice(0, 16) : '';
+        $('VT_derniere').value = visite.VT_dernière ? String(visite.VT_dernière).slice(0, 10) : '';
+        $('VT_debut').value = visite.VT_debut ? String(visite.VT_debut).slice(0, 10) : '';
+        $('VT_fin').value = visite.VT_fin ? String(visite.VT_fin).slice(0, 10) : '';
         $('VT_anneeprochaine').value = visite.VT_annéeprochaine || '';
         [1, 2, 3, 4, 5, 6].forEach(i => $(`VT_visiteur${i}`).value = visite[`VT_visiteur${i}`] || '');
     } else {
@@ -94,8 +105,9 @@ async function sauvegarderVisiteTutelle(event) {
     };
     [1, 2, 3, 4, 5, 6].forEach(i => payload[`VT_visiteur${i}`] = $(`VT_visiteur${i}`).value || null);
 
-    const res = vtEditingRecord?.VT_key
-        ? await supabaseClient.from('T_VT').update(payload).eq('VT_key', vtEditingRecord.VT_key)
+    const vtId = vtEditingRecord?.VT_id;
+    const res = (vtId !== undefined && vtId !== null && vtId !== '')
+        ? await supabaseClient.from('T_VT').update(payload).eq('VT_id', vtId)
         : await supabaseClient.from('T_VT').insert([payload]);
 
     if (res.error) return alert("Erreur : " + res.error.message);
